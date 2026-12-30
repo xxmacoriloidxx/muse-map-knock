@@ -47,6 +47,16 @@
   details{margin-top:14px}
   details summary{cursor:pointer;font-size:13px;font-weight:700}
   details .body{font-size:12px;color:var(--sub);line-height:1.7;padding-top:6px}
+  .custom-form label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+  .custom-form input,.custom-form select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;font-size:14px;background:#fff}
+  .custom-form .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:8px}
+  .custom-form .status{font-size:12px;margin-top:8px;min-height:1.2em}
+  .custom-form .status.err{color:var(--steep)}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;margin-top:10px}
+  .btn.sub{background:#fff;color:var(--ink);margin-left:6px}
+  .custom-item{display:flex;gap:8px;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0;font-size:13px}
+  .custom-item .meta{color:var(--sub);font-size:12px}
+  .custom-item button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 10px;font-size:12px;cursor:pointer;white-space:nowrap}
   footer{padding:0 20px 18px;font-size:11px;color:var(--sub)}
 </style>
 </head>
@@ -115,6 +125,31 @@
       <div class="seg" id="weight"></div>
     </div>
 
+    <div class="card custom-form" id="custom-card" style="display:none;margin-top:14px">
+      <h2>マイ物件を登録（住所・家賃）</h2>
+      <div class="note">住所から座標とルートを取得して、サンプル物件と同じ土俵で比べられます。住所は座標変換のため Mapbox／国土地理院のAPIに送信されます。登録内容（物件名・住所・家賃など）はこの端末にだけ保存され、サーバーには送られません。座標とルートは保存せず、開くたびに住所から取り直します（地図でピンを動かして確定した位置だけ、あなたの設定として保存します）。</div>
+      <label>物件名（任意）</label>
+      <input id="cf-name" type="text" maxlength="60" placeholder="例: 神楽坂の2DK">
+      <label>住所（必須）</label>
+      <input id="cf-address" type="text" maxlength="120" placeholder="例: 東京都新宿区神楽坂6丁目">
+      <label>家賃（円・必須）</label>
+      <input id="cf-rent" type="number" min="1" max="10000000" placeholder="例: 98000">
+      <label>表示徒歩分（任意・不動産表示の分。そのまま保存されます）</label>
+      <input id="cf-walk" type="number" min="1" max="120" placeholder="空欄なら実ルートから自動表示">
+      <label>最寄り駅（住所が分かると自動で提案します）</label>
+      <select id="cf-start"></select>
+      <div>
+        <button class="btn" id="cf-locate">住所から位置を確認</button>
+        <span id="cf-pin-actions" style="display:none">
+          <button class="btn" id="cf-confirm">この位置で登録する</button>
+          <button class="btn sub" id="cf-cancel">やめる</button>
+        </span>
+      </div>
+      <div class="note" id="cf-pin-note" style="display:none">地図にピンを置きました。ずれている場合はピンをドラッグするか、地図をクリックして直せます。ピンを動かすと、その位置があなたの設定として保存されます（動かさなければ座標は保存されません）。</div>
+      <div class="status" id="cf-status"></div>
+      <div id="custom-list" style="margin-top:6px"></div>
+    </div>
+
     <div class="verdict" id="verdict"></div>
     <div id="cards"></div>
 
@@ -167,6 +202,7 @@ function resetSelection(){ state.selA = 0; state.selB = 1; applyPreset(0); }
 let DATA = null, map = null, routeLayers = [], glMap = null, glMarkers = [];
 
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function segButtons(id, options, key, fmt){
   const el = $(id); el.innerHTML = '';
   options.forEach(v => {
@@ -226,9 +262,18 @@ function render(){
   const routes = currentRoutes();
   if (state.selA >= routes.length) state.selA = 0;
   if (state.selB >= routes.length || state.selB === state.selA) state.selB = state.selA === 0 ? 1 : 0;
-  const optsHtml = sel => routes.map((r,idx) => `<option value="${idx}" ${idx===sel?'selected':''}>${r.to}</option>`).join('');
-  $('pair-a').innerHTML = optsHtml(state.selA);
-  $('pair-b').innerHTML = optsHtml(state.selB);
+  const fillSelect = (el, sel) => {
+    el.innerHTML = '';
+    routes.forEach((r, idx) => {
+      const o = document.createElement('option');
+      o.value = idx; o.textContent = r.to;
+      if (idx === sel) o.selected = true;
+      el.appendChild(o);
+    });
+  };
+  fillSelect($('pair-a'), state.selA);
+  fillSelect($('pair-b'), state.selB);
+  $('custom-card').style.display = state.scenario === 'rent' ? '' : 'none';
   const presets = PRESETS[state.start + ':' + state.scenario] || [];
   const pEl = $('presets'); pEl.innerHTML = '';
   presets.forEach((p, idx) => {
@@ -269,7 +314,7 @@ function render(){
       ? `<span class="chip">時間増 <b>+${min}分</b></span><span class="chip">追加 <b>${Math.round(c.extraKcal)}kcal</b></span><span class="chip">おにぎり <b>約${(c.extraKcal/200).toFixed(1)}個分</b></span><span class="chip">税率 <b>${Math.round(tax/base*100)}%</b></span>`
       : `<span class="chip">坂込みの実質徒歩 <b>${Math.round(route.distance_m/80 + c.extraSec/60)}分</b>（表示 ${route.display_walk_min}分）</span><span class="chip">往復の時間増 <b>+${min}分/日</b></span><span class="chip">月額換算 <b>×30日</b></span>`;
     return `<div class="shop ${win?'win':''}">
-      <h3>${route.to} ${win?'<span class="badge">実質の勝ち</span>':''} <span class="dist">${(route.distance_m/1000).toFixed(1)}km・上り${route.elev_gain_m}m</span></h3>
+      <h3>${esc(route.to)} ${win?'<span class="badge">実質の勝ち</span>':''} <span class="dist">${(route.distance_m/1000).toFixed(1)}km・上り${route.elev_gain_m}m</span></h3>
       <div class="price">${isShop?'値札':'家賃'} ${fmt(base)} ＋ <span class="plus">坂道税 ${isShop?'':'(月額) '}${fmt(tax)}</span> ＝ 実質 <span class="real">${fmt(real)}</span></div>
       <div class="chips">${chips}</div>
       <div class="updown">上り: 標高 +${Math.round(c.upM)}m / 時間増 +${Math.round(c.upSec/60)}分 ・ 下り: 標高 ${Math.round(c.downM)}m / 時間増 +${Math.round(c.downSec/60)}分</div>
@@ -278,7 +323,7 @@ function render(){
   $('cards').innerHTML = card(A, cA, taxAm, baseA, realA, winA) + card(B, cB, taxBm, baseB, realB, winB);
   const cheap = baseA <= baseB ? A : B, cheapBase = Math.min(baseA, baseB), expBase = Math.max(baseA, baseB);
   const winner = winA ? A : B;
-  $('verdict').innerHTML = `${isShop?'値札':'表示家賃'}は${cheap.to}が${fmt(expBase-cheapBase)}安い → 坂道税込みだと <b>${winner.to}が${fmt(Math.abs(realA-realB))}お得</b>`;
+  $('verdict').innerHTML = `${isShop?'値札':'表示家賃'}は${esc(cheap.to)}が${fmt(expBase-cheapBase)}安い → 坂道税込みだと <b>${esc(winner.to)}が${fmt(Math.abs(realA-realB))}お得</b>`;
 }
 function drawMap(A, B){
   if (CONFIG.mapboxAccessToken && glMap){ drawMapGL(A, B); return; }
@@ -289,7 +334,7 @@ function drawMap(A, B){
       routeLayers.push(L.polyline(s.coords, { color: gradeColor(s.grade), weight: other ? 4 : 6, opacity: other ? 0.45 : 0.95 }).addTo(map));
     }
     const last = route.segments[route.segments.length-1].coords[1];
-    routeLayers.push(L.circleMarker(last, { radius:7, color:'#22303c', fillColor:'#fff', fillOpacity:1 }).addTo(map).bindTooltip(route.to));
+    routeLayers.push(L.circleMarker(last, { radius:7, color:'#22303c', fillColor:'#fff', fillOpacity:1 }).addTo(map).bindTooltip(esc(route.to)));
   };
   draw(A, false); draw(B, true);
   const st = DATA.starts[state.start];
@@ -339,6 +384,270 @@ function drawProfile(route){
   const totalTaxSec = route.segments.reduce((a,s) => a + s.distance_m, 0);
   $('profile-cap').textContent = '急坂区間をハイライト。プロファイルは選択中の1件目ルートに連動します';
 }
+// ===== 案C: マイ物件（住所・家賃の自由登録） =====
+// 保存するのはユーザー入力だけ（localStorage）。座標・ルート・標高は保存せず、
+// 開くたびに住所から再取得する（Geocoding／Directions の結果保存禁止への適合）。
+// 地図でピンを動かして確定した座標だけ、source:'user' として保存する。
+const CUSTOM_KEY = 'slopeTaxCustomHousing.v1';
+const CUSTOM_MAX = 50;
+let customItems = [];
+const customStatus = {};
+let pendingPin = null;
+
+function loadCustomItems(){
+  try { const v = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); customItems = Array.isArray(v) ? v : []; }
+  catch(e){ customItems = []; }
+}
+function saveCustomItems(){ localStorage.setItem(CUSTOM_KEY, JSON.stringify(customItems)); }
+function cfStatus(msg, isErr){
+  const el = $('cf-status');
+  el.textContent = msg || '';
+  el.classList.toggle('err', !!isErr);
+}
+function haversineM(a, b){
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function geocodeAddress(address){
+  if (CONFIG.mapboxAccessToken){
+    const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${CONFIG.mapboxAccessToken}&country=JP&language=ja&limit=1`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('座標の取得に失敗しました');
+    const d = await res.json();
+    if (!d.features || !d.features.length) throw new Error('住所が見つかりませんでした');
+    const c = d.features[0].center;
+    return { lat: c[1], lon: c[0] };
+  }
+  const res = await fetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`);
+  if (!res.ok) throw new Error('座標の取得に失敗しました');
+  const d = await res.json();
+  if (!d.length) throw new Error('住所が見つかりませんでした');
+  const c = d[0].geometry.coordinates;
+  return { lat: c[1], lon: c[0] };
+}
+async function fetchDirectionsCoords(from, to){
+  if (!CONFIG.mapboxAccessToken) throw new Error('ルート計算には地図トークンが必要です');
+  const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${from.lon},${from.lat};${to.lon},${to.lat}?geometries=geojson&overview=full&access_token=${CONFIG.mapboxAccessToken}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('ルートの取得に失敗しました');
+  const d = await res.json();
+  if (!d.routes || !d.routes.length) throw new Error('歩けるルートが見つかりませんでした');
+  return d.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+}
+async function fetchGsiElevation(lat, lon){
+  const res = await fetch(`https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${lon}&lat=${lat}&outtype=JSON`);
+  if (!res.ok) throw new Error('標高の取得に失敗しました');
+  const d = await res.json();
+  return (typeof d.elevation === 'number') ? d.elevation : null;
+}
+function resamplePoints(coords, stepM){
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + haversineM(coords[i - 1], coords[i]));
+  const total = cum[cum.length - 1];
+  const pts = [coords[0]];
+  let target = stepM, j = 1;
+  while (target < total){
+    while (cum[j] < target) j++;
+    const segLen = cum[j] - cum[j - 1];
+    const t = segLen === 0 ? 0 : (target - cum[j - 1]) / segLen;
+    pts.push([coords[j - 1][0] + (coords[j][0] - coords[j - 1][0]) * t, coords[j - 1][1] + (coords[j][1] - coords[j - 1][1]) * t]);
+    target += stepM;
+  }
+  pts.push(coords[coords.length - 1]);
+  return pts;
+}
+async function buildCustomRoute(item){
+  const start = DATA.starts[item.startId];
+  if (!start) throw new Error('駅が見つかりません');
+  const target = item.pin ? { lat: item.pin.lat, lon: item.pin.lon } : await geocodeAddress(item.address);
+  const coords = await fetchDirectionsCoords({ lat: start.lat, lon: start.lon }, target);
+  const pts = resamplePoints(coords, 30);
+  const elevsRaw = [];
+  for (const p of pts) elevsRaw.push(await fetchGsiElevation(p[0], p[1]));
+  for (let i = 0; i < elevsRaw.length; i++){
+    if (elevsRaw[i] === null){
+      const prev = elevsRaw.slice(0, i).reverse().find(v => v !== null);
+      const next = elevsRaw.slice(i + 1).find(v => v !== null);
+      elevsRaw[i] = (prev !== undefined && next !== undefined) ? (prev + next) / 2 : (prev ?? next ?? 0);
+    }
+  }
+  const elevs = elevsRaw.map((e, i, a) => {
+    const l = a[Math.max(0, i - 1)], r = a[Math.min(a.length - 1, i + 1)];
+    return Math.round(((l + e + r) / 3) * 10) / 10;
+  });
+  const segments = [];
+  let dist = 0, gain = 0, loss = 0;
+  for (let i = 1; i < pts.length; i++){
+    const d = haversineM(pts[i - 1], pts[i]);
+    const de = Math.round((elevs[i] - elevs[i - 1]) * 10) / 10;
+    dist += d;
+    if (de > 0) gain += de; else loss += de;
+    segments.push({ distance_m: Math.round(d * 10) / 10, elev_start_m: elevs[i - 1], elev_end_m: elevs[i],
+      grade: d > 0 ? Math.round((de / d) * 10000) / 10000 : 0, coords: [pts[i - 1], pts[i]], suspect: false });
+  }
+  return {
+    route_id: `${item.startId}__custom-${item.id}`, from: start.name, to: `マイ物件: ${item.name || item.address}`,
+    distance_m: Math.round(dist), elev_gain_m: Math.round(gain * 10) / 10, elev_loss_m: Math.round(loss * 10) / 10,
+    segments, kind: 'housing', sample_rent_yen: item.rent,
+    display_walk_min: item.walkMin != null ? item.walkMin : Math.max(3, Math.round(dist / 80)),
+  };
+}
+async function resolveCustomItem(item){
+  customStatus[item.id] = 'ルート取得中…';
+  renderCustomList();
+  try {
+    const route = await buildCustomRoute(item);
+    DATA.routes = DATA.routes.filter(r => r.route_id !== route.route_id);
+    DATA.routes.push(route);
+    customStatus[item.id] = '計算済み';
+  } catch(e){
+    customStatus[item.id] = '失敗: ' + e.message;
+  }
+  renderCustomList();
+  render();
+}
+function renderCustomList(){
+  const el = $('custom-list');
+  el.innerHTML = '';
+  if (!customItems.length){
+    const d = document.createElement('div');
+    d.className = 'note';
+    d.textContent = '登録済みのマイ物件はまだありません';
+    el.appendChild(d);
+    return;
+  }
+  for (const item of customItems){
+    const row = document.createElement('div');
+    row.className = 'custom-item';
+    const left = document.createElement('div');
+    const title = document.createElement('div');
+    title.textContent = item.name || item.address;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const stName = (DATA && DATA.starts[item.startId]) ? DATA.starts[item.startId].name : item.startId;
+    meta.textContent = `${item.address} ／ 家賃 ${item.rent.toLocaleString()}円 ／ ${stName} ／ ${customStatus[item.id] || ''}${item.pin ? ' ／ 位置は手動確定' : ''}`;
+    left.appendChild(title);
+    left.appendChild(meta);
+    const btn = document.createElement('button');
+    btn.textContent = '削除';
+    btn.onclick = () => {
+      customItems = customItems.filter(i => i.id !== item.id);
+      saveCustomItems();
+      DATA.routes = DATA.routes.filter(r => !r.route_id.endsWith('__custom-' + item.id));
+      delete customStatus[item.id];
+      renderCustomList();
+      render();
+    };
+    row.appendChild(left);
+    row.appendChild(btn);
+    el.appendChild(row);
+  }
+}
+function clearPendingPin(){
+  if (!pendingPin) return;
+  if (pendingPin.leafletMarker && map) map.removeLayer(pendingPin.leafletMarker);
+  if (pendingPin.leafletClick && map) map.off('click', pendingPin.leafletClick);
+  if (pendingPin.glMarker) pendingPin.glMarker.remove();
+  if (pendingPin.glClick && glMap) glMap.off('click', pendingPin.glClick);
+  pendingPin = null;
+  $('cf-pin-actions').style.display = 'none';
+  $('cf-pin-note').style.display = 'none';
+}
+function showPendingPin(lat, lon){
+  clearPendingPin();
+  pendingPin = { lat, lon, moved: false };
+  if (CONFIG.mapboxAccessToken && glMap){
+    const m = new mapboxgl.Marker({ draggable: true, color: '#c8451b' }).setLngLat([lon, lat]).addTo(glMap);
+    pendingPin.glMarker = m;
+    m.on('dragend', () => { const c = m.getLngLat(); pendingPin.lat = c.lat; pendingPin.lon = c.lng; pendingPin.moved = true; });
+    pendingPin.glClick = e => { m.setLngLat(e.lngLat); pendingPin.lat = e.lngLat.lat; pendingPin.lon = e.lngLat.lng; pendingPin.moved = true; };
+    glMap.on('click', pendingPin.glClick);
+    glMap.jumpTo({ center: [lon, lat], zoom: 15 });
+  } else if (map){
+    const m = L.marker([lat, lon], { draggable: true }).addTo(map);
+    pendingPin.leafletMarker = m;
+    m.on('dragend', () => { const c = m.getLatLng(); pendingPin.lat = c.lat; pendingPin.lon = c.lng; pendingPin.moved = true; });
+    pendingPin.leafletClick = e => { m.setLatLng(e.latlng); pendingPin.lat = e.latlng.lat; pendingPin.lon = e.latlng.lng; pendingPin.moved = true; };
+    map.on('click', pendingPin.leafletClick);
+    map.invalidateSize();
+    map.setView([lat, lon], 15, { animate: false });
+  }
+  $('cf-pin-actions').style.display = '';
+  $('cf-pin-note').style.display = '';
+  // フォームが画面下部にあるため、ピンが見えるよう地図までスクロールする
+  $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function onLocate(){
+  const address = $('cf-address').value.trim();
+  const rent = parseInt($('cf-rent').value, 10);
+  if (!address){ cfStatus('住所を入力してください', true); return; }
+  if (!rent || rent <= 0){ cfStatus('家賃を入力してください', true); return; }
+  cfStatus('座標を取得しています…');
+  try {
+    const pos = await geocodeAddress(address);
+    showPendingPin(pos.lat, pos.lon);
+    let best = null, bestD = Infinity;
+    for (const [k, v] of Object.entries(DATA.starts)){
+      const d = haversineM([pos.lat, pos.lon], [v.lat, v.lon]);
+      if (d < bestD){ bestD = d; best = k; }
+    }
+    if (best) $('cf-start').value = best;
+    cfStatus('地図にピンを置きました。位置を確認して「この位置で登録する」を押してください');
+  } catch(e){ cfStatus(e.message, true); }
+}
+async function onConfirm(){
+  if (!pendingPin) return;
+  if (customItems.length >= CUSTOM_MAX){ cfStatus(`登録は${CUSTOM_MAX}件までです。古い物件を削除してください`, true); return; }
+  const walkRaw = $('cf-walk').value.trim();
+  const item = {
+    id: Date.now().toString(36),
+    name: $('cf-name').value.trim().slice(0, 60),
+    address: $('cf-address').value.trim().slice(0, 120),
+    rent: parseInt($('cf-rent').value, 10),
+    walkMin: walkRaw === '' ? null : parseInt(walkRaw, 10),
+    startId: $('cf-start').value,
+    pin: pendingPin.moved ? { lat: Math.round(pendingPin.lat * 1e6) / 1e6, lon: Math.round(pendingPin.lon * 1e6) / 1e6, source: 'user' } : null,
+  };
+  clearPendingPin();
+  customItems.push(item);
+  saveCustomItems();
+  renderCustomList();
+  cfStatus('登録しました。ルートを取得しています…');
+  await resolveCustomItem(item);
+  // 登録した物件がすぐ見えるよう、駅とシナリオを合わせて選択状態にする
+  state.scenario = 'rent';
+  state.start = item.startId;
+  $('start').value = item.startId;
+  resetSelection();
+  const routes = currentRoutes();
+  const idx = routes.findIndex(r => r.route_id.endsWith('__custom-' + item.id));
+  if (idx >= 0){
+    state.selB = idx;
+    if (state.selA === idx) state.selA = idx === 0 ? 1 : 0;
+  }
+  render();
+  cfStatus('登録しました。比べる2件のBにセットしました');
+}
+function initCustom(){
+  loadCustomItems();
+  const sel = $('cf-start');
+  sel.innerHTML = '';
+  for (const [k, v] of Object.entries(DATA.starts)){
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = v.name;
+    sel.appendChild(o);
+  }
+  sel.value = state.start;
+  $('cf-locate').onclick = onLocate;
+  $('cf-confirm').onclick = onConfirm;
+  $('cf-cancel').onclick = () => { clearPendingPin(); cfStatus(''); };
+  renderCustomList();
+  (async () => { for (const item of customItems) await resolveCustomItem(item); })();
+}
+
 async function init(){
   DATA = await (await fetch('data/routes.json')).json();
   if (CONFIG.mapboxAccessToken){
@@ -366,6 +675,7 @@ async function init(){
   $('attribution').textContent = `標高: ${DATA.meta.elev_source} ・ ルート: ${DATA.meta.route_source} ・ 地図: © OpenStreetMap contributors ・ データ作成: ${DATA.meta.created_at}`;
   resetSelection();
   render();
+  initCustom();
 }
 init();
 </script>
