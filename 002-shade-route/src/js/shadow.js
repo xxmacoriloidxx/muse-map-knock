@@ -98,6 +98,13 @@ export function resample(routeXY, stepM = 10) {
 export function shadeRate(routeXY, shadows, stepM = 10) {
   const pts = resample(routeXY, stepM);
   if (!pts.length) return 0;
+  return shadeRatePoints(pts, shadows);
+}
+
+// 点列に対する日陰率（整数 %）: 渡された点のうち影の中にある点の割合。
+// データ範囲内の点だけに絞って採点する用途（カバー率との併用）で使う
+export function shadeRatePoints(pts, shadows) {
+  if (!pts.length) return 0;
   let shaded = 0;
   for (const p of pts) if (isShaded(p, shadows)) shaded++;
   return Math.round((shaded / pts.length) * 100);

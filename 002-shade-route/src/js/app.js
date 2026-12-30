@@ -1,17 +1,30 @@
 // shade-route 本体: 地図・影・ルート採点の配線
 import { sunPositionJST } from "./sun.js";
-import { makeProjection, buildShadows, shadeRate } from "./shadow.js";
+import { makeProjection, buildShadows, shadeRatePoints, resample } from "./shadow.js";
 
 const CENTER = [139.7671, 35.6812]; // 東京駅
-const STATION = { name: "東京駅", coord: [139.7671, 35.6812] };
-const DESTS = {
+// 選べる地点（駅＋ランドマーク）。座標は駅のおおよその位置（Directions が道路にスナップするため、この精度で足りる）
+const POINTS = {
+  tokyo: { name: "東京駅", coord: [139.7671, 35.6812] },
   yurakucho: { name: "有楽町駅", coord: [139.7633, 35.6751] },
   otemachi: { name: "大手町駅", coord: [139.7660, 35.6855] },
   nihonbashi: { name: "日本橋", coord: [139.7744, 35.6819] },
   otemon: { name: "皇居東御苑・大手門", coord: [139.7668, 35.6866] },
+  kyoubashi: { name: "京橋駅", coord: [139.7697, 35.6767] },
+  nijubashimae: { name: "二重橋前駅", coord: [139.7622, 35.6797] },
+  kanda: { name: "神田駅", coord: [139.7707, 35.6917] },
+  ginza: { name: "銀座駅", coord: [139.7637, 35.6717] },
+  hibiya: { name: "日比谷駅", coord: [139.7595, 35.6748] },
+  ginza1: { name: "銀座一丁目駅", coord: [139.7678, 35.6748] },
+  takaracho: { name: "宝町駅", coord: [139.7723, 35.6754] },
+  hatchobori: { name: "八丁堀駅", coord: [139.7780, 35.6742] },
+  shinnihonbashi: { name: "新日本橋駅", coord: [139.7740, 35.6880] },
+  mitsukoshimae: { name: "三越前駅", coord: [139.7745, 35.6863] },
+  iwamotocho: { name: "岩本町駅", coord: [139.7760, 35.6920] },
 };
+const DATA_BBOX = [139.7559, 35.6700, 139.7783, 35.6924]; // 建物データの範囲（lon_min, lat_min, lon_max, lat_max）
 const DATE = { year: 2026, month: 8, day: 1 }; // 夏の代表日
-const MAX_SHADOW_LEN = 1400; // 対象範囲 bbox の対角相当（設計のクリップ上限）
+const MAX_SHADOW_LEN = 3500; // 対象範囲 bbox の対角相当（設計のクリップ上限）
 
 const token = window.SHADE_CONFIG && window.SHADE_CONFIG.MAPBOX_TOKEN;
 const proj = makeProjection(CENTER[0], CENTER[1]);
@@ -20,9 +33,27 @@ let buildingsXY = [];
 let excludedCount = 0;
 let shadows = null;
 let sunMode = "normal"; // "normal"（高度5度以上）/ "low"（0〜5度）/ "night"（日没後）
-let currentDest = "yurakucho";
+let startKey = "tokyo";
+let goalKey = "yurakucho";
+let freeMode = false;
+let freeStart = null; // 自由指定モードの出発地 [lon, lat]
+let freeGoal = null; // 自由指定モードの目的地 [lon, lat]
+let startMarker = null;
+let goalMarker = null;
 let routes = []; // {geometry: [[lon,lat]...], distance, duration}
 let step = 16;
+
+// データ範囲をローカル平面（m）の矩形に変換したもの（カバー率の判定用）
+const BBOX_XY = (() => {
+  const [ax, ay] = makeProjection(CENTER[0], CENTER[1]).toXY([DATA_BBOX[0], DATA_BBOX[1]]);
+  const [bx, by] = makeProjection(CENTER[0], CENTER[1]).toXY([DATA_BBOX[2], DATA_BBOX[3]]);
+  return { minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minY: Math.min(ay, by), maxY: Math.max(ay, by) };
+})();
+
+function endpoints() {
+  if (freeMode && freeStart && freeGoal) return { from: freeStart, to: freeGoal };
+  return { from: POINTS[startKey].coord, to: POINTS[goalKey].coord };
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,11 +113,23 @@ function scoreRoutes() {
   const cards = $("cards");
   cards.innerHTML = "";
   if (!routes.length) return;
-  const scored = routes.map((r) => ({
-    ...r,
-    // low は定性表示（"low"）、night は 100。通常時のみ実計算する
-    rate: sunMode === "low" ? "low" : sunMode === "night" ? 100 : !shadows ? null : shadeRate(r.geometry.map((c) => proj.toXY(c)), shadows),
-  }));
+  const scored = routes.map((r) => {
+    // 日陰率はデータ範囲内の点だけで計算し、範囲内の割合（カバー率）を併記する（範囲外は影データがないため）
+    const pts = resample(r.geometry.map((c) => proj.toXY(c)), 10);
+    const inside = pts.filter((p) => p[0] >= BBOX_XY.minX && p[0] <= BBOX_XY.maxX && p[1] >= BBOX_XY.minY && p[1] <= BBOX_XY.maxY);
+    const coverage = pts.length ? inside.length / pts.length : 0;
+    return {
+      ...r,
+      coverage,
+      // low は定性表示（"low"）、night は 100。通常時のみ実計算する。範囲内の点が無ければ出さない
+      rate:
+        inside.length === 0 ? null
+        : sunMode === "low" ? "low"
+        : sunMode === "night" ? 100
+        : !shadows ? null
+        : shadeRatePoints(inside, shadows),
+    };
+  });
   let best = -1;
   if (sunMode === "normal") {
     best = 0;
@@ -100,10 +143,12 @@ function scoreRoutes() {
     div.className = "card" + (i === best ? " recommended" : "");
     const dist = r.distance >= 1000 ? `${(r.distance / 1000).toFixed(1)}km` : `${Math.round(r.distance)}m`;
     const mins = Math.max(1, Math.round(r.duration / 60));
+    const rateLabel = r.coverage < 0.999 ? "日陰率（データ範囲内）" : "日陰率";
+    const coverageNote = r.coverage < 0.999 ? `・範囲内の割合 ${Math.round(r.coverage * 100)}%` : "";
     div.innerHTML =
-      `候補${i + 1} <span class="rate">日陰率 ${r.rate === null ? "—" : r.rate === "low" ? "ほぼ100%" : r.rate + "%"}</span>` +
+      `候補${i + 1} <span class="rate">${rateLabel} ${r.rate === null ? "—" : r.rate === "low" ? "ほぼ100%" : r.rate + "%"}</span>` +
       (i === best ? '<span class="badge">いちばん日陰</span>' : "") +
-      `<br><span class="meta">${dist}・徒歩 ${mins}分</span>`;
+      `<br><span class="meta">${dist}・徒歩 ${mins}分${coverageNote}</span>`;
     cards.appendChild(div);
   });
   if (window.__map && window.__map.getSource("routes")) {
@@ -118,8 +163,19 @@ function scoreRoutes() {
   }
 }
 
-async function fetchRoutes(key) {
-  const d = DESTS[key];
+function fetchCurrent() {
+  const { from, to } = endpoints();
+  if (from[0] === to[0] && from[1] === to[1]) {
+    routes = [];
+    scoreRoutes();
+    $("route-error").style.display = "block";
+    $("route-error").textContent = "⚠️ 出発地と目的地が同じです。別の地点を選んでください。";
+    return;
+  }
+  fetchRoutes(from, to);
+}
+
+async function fetchRoutes(from, to) {
   $("loading").style.display = "block";
   $("route-error").style.display = "none";
   routes = [];
@@ -127,7 +183,7 @@ async function fetchRoutes(key) {
   try {
     const url =
       `https://api.mapbox.com/directions/v5/mapbox/walking/` +
-      `${STATION.coord[0]},${STATION.coord[1]};${d.coord[0]},${d.coord[1]}` +
+      `${from[0]},${from[1]};${to[0]},${to[1]}` +
       `?alternatives=true&geometries=geojson&overview=full&access_token=${encodeURIComponent(token)}`;
     const resp = await fetch(url);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -151,19 +207,51 @@ async function fetchRoutes(key) {
 }
 
 async function init() {
-  const destsEl = $("dests");
-  for (const [key, d] of Object.entries(DESTS)) {
-    const b = document.createElement("button");
-    b.textContent = d.name;
-    b.dataset.key = key;
-    if (key === currentDest) b.classList.add("active");
-    b.onclick = () => {
-      currentDest = key;
-      document.querySelectorAll(".dest-btns button").forEach((x) => x.classList.toggle("active", x.dataset.key === key));
-      fetchRoutes(key);
-    };
-    destsEl.appendChild(b);
+  // 出発地・目的地のセレクトを地点リストから作る
+  for (const id of ["start-select", "goal-select"]) {
+    const sel = $(id);
+    for (const [key, p] of Object.entries(POINTS)) {
+      const o = document.createElement("option");
+      o.value = key;
+      o.textContent = p.name;
+      sel.appendChild(o);
+    }
   }
+  $("start-select").value = startKey;
+  $("goal-select").value = goalKey;
+  $("start-select").addEventListener("change", (e) => { startKey = e.target.value; fetchCurrent(); });
+  $("goal-select").addEventListener("change", (e) => { goalKey = e.target.value; fetchCurrent(); });
+  $("swap").addEventListener("click", () => {
+    if (freeMode) {
+      [freeStart, freeGoal] = [freeGoal, freeStart];
+      if (startMarker && goalMarker) {
+        startMarker.setLngLat(freeStart);
+        goalMarker.setLngLat(freeGoal);
+      }
+    } else {
+      [startKey, goalKey] = [goalKey, startKey];
+      $("start-select").value = startKey;
+      $("goal-select").value = goalKey;
+    }
+    fetchCurrent();
+  });
+  $("free-toggle").addEventListener("change", (e) => {
+    freeMode = e.target.checked;
+    $("free-controls").style.display = freeMode ? "block" : "none";
+    if (freeMode) {
+      const { from, to } = { from: POINTS[startKey].coord, to: POINTS[goalKey].coord };
+      freeStart = [...from];
+      freeGoal = [...to];
+      if (startMarker && goalMarker) {
+        startMarker.setLngLat(freeStart).addTo(window.__map);
+        goalMarker.setLngLat(freeGoal).addTo(window.__map);
+      }
+    } else if (startMarker && goalMarker) {
+      startMarker.remove();
+      goalMarker.remove();
+    }
+    fetchCurrent();
+  });
   $("time").addEventListener("input", (e) => {
     step = +e.target.value;
     refreshShadows();
@@ -202,7 +290,7 @@ async function init() {
     container: "map",
     style: "mapbox://styles/mapbox/streets-v12",
     center: CENTER,
-    zoom: 15.2,
+    zoom: 14.3,
     pitch: 45,
     attributionControl: { compact: true },
   });
@@ -242,12 +330,36 @@ async function init() {
         "line-opacity": 0.9,
       },
     });
-    new mapboxgl.Marker({ color: "#2b6cb0" }).setLngLat(STATION.coord).setPopup(new mapboxgl.Popup().setText("東京駅")).addTo(map);
-    for (const d of Object.values(DESTS)) {
-      new mapboxgl.Marker({ color: "#c53030" }).setLngLat(d.coord).setPopup(new mapboxgl.Popup().setText(d.name)).addTo(map);
+    for (const p of Object.values(POINTS)) {
+      new mapboxgl.Marker({ color: "#718096", scale: 0.8 }).setLngLat(p.coord).setPopup(new mapboxgl.Popup().setText(p.name)).addTo(map);
     }
+    // 自由指定モード用のドラッグ可能マーカー（トグル ON の時だけ地図に出す）
+    startMarker = new mapboxgl.Marker({ color: "#2b6cb0", draggable: true });
+    goalMarker = new mapboxgl.Marker({ color: "#c53030", draggable: true });
+    const onDragEnd = () => {
+      const s = startMarker.getLngLat();
+      const g = goalMarker.getLngLat();
+      freeStart = [s.lng, s.lat];
+      freeGoal = [g.lng, g.lat];
+      fetchCurrent();
+    };
+    startMarker.on("dragend", onDragEnd);
+    goalMarker.on("dragend", onDragEnd);
+    map.on("click", (e) => {
+      if (!freeMode) return;
+      const target = document.querySelector('input[name="place-target"]:checked').value;
+      const coord = [e.lngLat.lng, e.lngLat.lat];
+      if (target === "start") {
+        freeStart = coord;
+        startMarker.setLngLat(coord);
+      } else {
+        freeGoal = coord;
+        goalMarker.setLngLat(coord);
+      }
+      fetchCurrent();
+    });
     refreshShadows();
-    fetchRoutes(currentDest);
+    fetchCurrent();
   });
   map.on("error", (e) => {
     console.error(e.error);

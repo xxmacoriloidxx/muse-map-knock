@@ -17,9 +17,12 @@
   #panel { flex: 0 0 300px; background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
   #panel h2 { font-size: 13px; margin: 10px 0 6px; color: #556; }
   #panel h2:first-child { margin-top: 0; }
-  .dest-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .dest-btns button { padding: 8px 4px; min-height: 42px; font-size: 13px; border: 1px solid #ccd; border-radius: 8px; background: #f7f8fa; cursor: pointer; }
-  .dest-btns button.active { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+  .od-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+  .od-row label { font-size: 12px; color: #556; display: flex; flex-direction: column; gap: 2px; flex: 1 1 100px; }
+  .od-row select { padding: 8px 4px; font-size: 13px; border: 1px solid #ccd; border-radius: 8px; background: #f7f8fa; }
+  .od-row button { padding: 8px 10px; font-size: 13px; border: 1px solid #ccd; border-radius: 8px; background: #f7f8fa; cursor: pointer; }
+  .free-toggle { display: block; font-size: 13px; margin-top: 8px; }
+  #free-controls { background: #eef2f7; border: 1px solid #c3cede; }
   #time-label { font-size: 20px; font-weight: 700; }
   #sun-label { font-size: 12px; color: #667; }
   input[type=range] { width: 100%; }
@@ -56,8 +59,17 @@
     <div class="ticks"><span>7:00</span><span>10:00</span><span>13:00</span><span>16:00</span><span>19:00</span></div>
     <div id="sun-note" class="notice"></div>
 
-    <h2>目的地（東京駅から）</h2>
-    <div class="dest-btns" id="dests"></div>
+    <h2>出発地と目的地</h2>
+    <div class="od-row">
+      <label>出発地 <select id="start-select" aria-label="出発地"></select></label>
+      <button id="swap" type="button">⇄ 入れ替え</button>
+      <label>目的地 <select id="goal-select" aria-label="目的地"></select></label>
+    </div>
+    <label class="free-toggle"><input type="checkbox" id="free-toggle"> 地図クリックで自由に指定する</label>
+    <div id="free-controls" class="notice">地図をクリックした場所に、
+      <label><input type="radio" name="place-target" value="start" checked> 出発地</label>
+      <label><input type="radio" name="place-target" value="goal"> 目的地</label>
+      を置きます。マーカーはドラッグでも動かせます。建物データの範囲（約 2.5km 四方）の外では日陰率を計算できません。</div>
 
     <h2>ルート候補と日陰率</h2>
     <div id="loading" class="notice">ルートを取得しています…</div>
@@ -67,7 +79,7 @@
     <details id="about">
       <summary>この地図について（日陰率の計算方法）</summary>
       <p>日陰率は、ルートを約 10m 間隔の点に区切り、その点のうち建物の影の中にある点の割合です。影は、建物の平面形状と高さに、その時刻の太陽の位置（高度・方位）から計算した影ポリゴンを重ねて判定しています。</p>
-      <p>対象エリアは東京駅周辺の約 1.2km 四方です。スタート（東京駅）と目的地が固定なのは、影を計算できる建物データがこの範囲分だけのためです。範囲を広げる・出発地と目的地を自由に選べるようにする改良は検討中です。</p>
+      <p>対象エリアは東京駅周辺の約 2.5km 四方です。出発地と目的地は、この範囲にある駅・地点のリストから選ぶか、地図クリックで自由に指定できます。ルートが建物データの範囲の外に出る場合は、日陰率は範囲内の部分だけで計算し、範囲内の割合を併記します。</p>
       <p>太陽高度が 0〜5 度の時刻は、影が長くなりすぎて日陰率の数値が当てにならないため、数値ではなく「ほぼ100%」と表示します。日没後の時刻は、太陽が出ていないため日陰率を 100% と表示します（どちらの場合も推奨のバッジは付けません）。</p>
     </details>
   </section>

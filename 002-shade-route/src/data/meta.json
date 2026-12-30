@@ -1,11 +1,11 @@
 {
-  "buildings": 762,
-  "excludedNoHeight": 0,
+  "buildings": 5997,
+  "excludedNoHeight": 3,
   "source": "PLATEAU CityGML 2020 (tokyo23ku) via indigo-lab/plateau-tokyo23ku-building-mvt-2020 (CC BY 4.0)",
   "bbox": [
-    139.7605,
-    35.6758,
-    139.7737,
-    35.6866
+    139.7559,
+    35.67,
+    139.7783,
+    35.6924
   ]
 }
