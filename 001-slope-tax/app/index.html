@@ -296,8 +296,8 @@ function render(){
   drawMap(A, B);
   $('map-note').textContent = `太い線: ${A.to} ／ 細い線: ${B.to}`;
 
-  // profile (route A)
-  drawProfile(A);
+  // profile (routes A and B overlaid)
+  drawProfile(A, B);
 
   // cards
   const isShop = state.scenario === 'shop';
@@ -361,28 +361,41 @@ function drawMapGL(A, B){
   feats.forEach(f => f.geometry.coordinates.forEach(c => bounds.extend(c)));
   glMap.fitBounds(bounds, { padding: 30 });
 }
-function drawProfile(route){
-  $('profile-title').textContent = `標高プロファイル（${route.to}）`;
-  const pts = [route.segments[0].elev_start_m];
-  let d = 0; const xs = [0];
-  for (const s of route.segments){ pts.push(s.elev_end_m); d += s.distance_m; xs.push(d); }
-  const minE = Math.min(...pts), maxE = Math.max(...pts), W = 640, H = 130, pad = 8;
-  const X = x => pad + x / d * (W - pad*2), Y = e => H - 14 - (e - minE) / Math.max(1, (maxE - minE)) * (H - 34);
-  let path = `M${X(0)},${Y(pts[0])}`;
-  pts.forEach((e,i) => { path += ` L${X(xs[i])},${Y(e)}`; });
-  // steepest segment highlight
-  let si = 0, sg = 0;
-  route.segments.forEach((s,i) => { if (Math.abs(s.grade) > sg){ sg = Math.abs(s.grade); si = i; } });
+function drawProfile(A, B){
+  $('profile-title').textContent = `標高プロファイル（${A.to} ／ ${B.to}）`;
+  const series = [A, B].map(route => {
+    const pts = [route.segments[0].elev_start_m];
+    const xs = [0];
+    let d = 0;
+    for (const s of route.segments){ pts.push(s.elev_end_m); d += s.distance_m; xs.push(d); }
+    return { route, pts, xs, d };
+  });
+  const allE = series.flatMap(s => s.pts);
+  const minE = Math.min(...allE), maxE = Math.max(...allE);
+  const maxD = Math.max(...series.map(s => s.d));
+  const W = 640, H = 140, pad = 8;
+  const X = x => pad + x / maxD * (W - pad * 2);
+  const Y = e => H - 14 - (e - minE) / Math.max(1, (maxE - minE)) * (H - 36);
+  const pathOf = s => {
+    let p = `M${X(0)},${Y(s.pts[0])}`;
+    s.pts.forEach((e, i) => { p += ` L${X(s.xs[i])},${Y(e)}`; });
+    return p;
+  };
+  const steepRect = (s, color) => {
+    let si = 0, sg = 0;
+    s.route.segments.forEach((seg, i) => { if (Math.abs(seg.grade) > sg){ sg = Math.abs(seg.grade); si = i; } });
+    return `<rect x="${X(s.xs[si])}" y="4" width="${Math.max(6, X(s.xs[si + 1]) - X(s.xs[si]))}" height="${H - 18}" fill="${color}" opacity="0.12"/>`;
+  };
+  const [sA, sB] = series;
   $('profile').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
-    <rect x="${X(xs[si])}" y="4" width="${Math.max(6, X(xs[si+1])-X(xs[si]))}" height="${H-18}" fill="#d1495b" opacity="0.12"/>
-    <path d="${path} L${X(d)},${H-12} L${X(0)},${H-12} Z" fill="#e7eee7"/>
-    <path d="${path}" stroke="#5b6b78" stroke-width="2" fill="none"/>
+    ${steepRect(sA, '#d1495b')}${steepRect(sB, '#c8451b')}
+    <path d="${pathOf(sA)} L${X(sA.d)},${H - 12} L${X(0)},${H - 12} Z" fill="#e7eee7"/>
+    <path d="${pathOf(sA)}" stroke="#5b6b78" stroke-width="2" fill="none"/>
+    <path d="${pathOf(sB)}" stroke="#c8451b" stroke-width="2" fill="none" stroke-dasharray="5 3"/>
     <text x="${pad}" y="12" font-size="11" fill="#5b6b78">標高 ${Math.round(maxE)}m</text>
-    <text x="${W-110}" y="${H-2}" font-size="11" fill="#5b6b78">距離 ${(d/1000).toFixed(1)}km</text>
-    <text x="${X(xs[si])}" y="${H-2}" font-size="11" fill="#d1495b">急坂 ${Math.round(sg*100)}%</text>
+    <text x="${W - 110}" y="${H - 2}" font-size="11" fill="#5b6b78">距離 ${(maxD / 1000).toFixed(1)}km</text>
   </svg>`;
-  const totalTaxSec = route.segments.reduce((a,s) => a + s.distance_m, 0);
-  $('profile-cap').textContent = '急坂区間をハイライト。プロファイルは選択中の1件目ルートに連動します';
+  $('profile-cap').textContent = `実線がA（${A.to}）、破線がB（${B.to}）。色帯はそれぞれの急坂区間（最大勾配の場所）です`;
 }
 // ===== 案C: マイ物件（住所・家賃の自由登録） =====
 // 保存するのはユーザー入力だけ（localStorage）。座標・ルート・標高は保存せず、
