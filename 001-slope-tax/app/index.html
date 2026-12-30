@@ -127,10 +127,15 @@
 
     <div class="card custom-form" id="custom-card" style="display:none;margin-top:14px">
       <h2>マイ物件を登録（住所・家賃）</h2>
-      <div class="note">住所から座標とルートを取得して、サンプル物件と同じ土俵で比べられます。住所は座標変換のため Mapbox／国土地理院のAPIに送信されます。登録内容（物件名・住所・家賃など）はこの端末にだけ保存され、サーバーには送られません。座標とルートは保存せず、開くたびに住所から取り直します（地図でピンを動かして確定した位置だけ、あなたの設定として保存します）。</div>
+      <div class="note">住所から座標とルートを取得して、サンプル物件と同じ土俵で比べられます。住所は座標変換のため Mapbox／国土地理院のAPIに送信されます。登録内容（物件名・住所・家賃など）はこの端末にだけ保存され、サーバーには送られません。座標とルートは保存せず、開くたびに住所から取り直します（地図でピンを動かして確定した位置だけ、あなたの設定として保存します）。地図で指定した位置も、あなたが置いた位置として保存されます。</div>
+      <label>場所の指定方法</label>
+      <div class="seg" id="cf-mode">
+        <button type="button" id="cf-mode-address" class="on">住所で指定</button>
+        <button type="button" id="cf-mode-map">地図で指定</button>
+      </div>
       <label>物件名（任意）</label>
       <input id="cf-name" type="text" maxlength="60" placeholder="例: 神楽坂の2DK">
-      <label>住所（必須）</label>
+      <label id="cf-address-label">住所（必須）</label>
       <input id="cf-address" type="text" maxlength="120" placeholder="例: 東京都新宿区神楽坂6丁目">
       <label>家賃（円・必須）</label>
       <input id="cf-rent" type="number" min="1" max="10000000" placeholder="例: 98000">
@@ -400,12 +405,15 @@ function drawProfile(A, B){
 // ===== 案C: マイ物件（住所・家賃の自由登録） =====
 // 保存するのはユーザー入力だけ（localStorage）。座標・ルート・標高は保存せず、
 // 開くたびに住所から再取得する（Geocoding／Directions の結果保存禁止への適合）。
-// 地図でピンを動かして確定した座標だけ、source:'user' として保存する。
+// 地図でピンを動かして確定した座標と、地図クリックで指定した座標だけ、
+// source:'user' として保存する（どちらもユーザーが置いた座標）。
 const CUSTOM_KEY = 'slopeTaxCustomHousing.v1';
 const CUSTOM_MAX = 50;
 let customItems = [];
 const customStatus = {};
 let pendingPin = null;
+let cfMode = 'address';
+let pickHandlers = null;
 
 function loadCustomItems(){
   try { const v = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); customItems = Array.isArray(v) ? v : []; }
@@ -423,22 +431,46 @@ function haversineM(a, b){
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-async function geocodeAddress(address){
-  if (CONFIG.mapboxAccessToken){
-    const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${CONFIG.mapboxAccessToken}&country=JP&language=ja&limit=1`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('座標の取得に失敗しました');
-    const d = await res.json();
-    if (!d.features || !d.features.length) throw new Error('住所が見つかりませんでした');
-    const c = d.features[0].center;
-    return { lat: c[1], lon: c[0] };
-  }
-  const res = await fetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`);
-  if (!res.ok) throw new Error('座標の取得に失敗しました');
+async function geocodeMapbox(address, prox){
+  // Geocoding v5 は日本の番地つき住所で数字パターンの誤マッチを起こすため（§6.1）、
+  // Search Box API の forward を使う。2026-12-30 実測: 白山2-17-11 を地理院と
+  // 約4m差で正しく返した。proximity に対象駅を渡し、同名地点の遠方マッチを抑える。
+  const proxQ = prox ? `&proximity=${prox.lon},${prox.lat}` : '';
+  const url = `https://api.mapbox.com/search/searchbox/v1/forward?q=${encodeURIComponent(address)}&access_token=${CONFIG.mapboxAccessToken}&country=JP&language=ja&limit=5${proxQ}`;
+  const res = await fetch(url);
+  if (!res.ok) return null;
   const d = await res.json();
-  if (!d.length) throw new Error('住所が見つかりませんでした');
+  if (!d.features || !d.features.length) return null;
+  const f = d.features.find(x => x.properties && x.properties.feature_type === 'address') || d.features[0];
+  const c = f.geometry.coordinates;
+  return { lat: c[1], lon: c[0] };
+}
+async function geocodeGsi(address){
+  const res = await fetch(`https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`);
+  if (!res.ok) return null;
+  const d = await res.json();
+  if (!d.length) return null;
   const c = d[0].geometry.coordinates;
   return { lat: c[1], lon: c[0] };
+}
+async function geocodeAddress(address, startId){
+  // Mapbox 側は Search Box を使う（Geocoding v5 は日本の番地つき住所で数字パターンの
+  // 誤マッチを起こした。2026-12-30 実測: 文京区白山2-17-11 → 江東区北砂）。
+  // それでも国土地理院の住所検索と突き合わせ、大きく食い違う場合は
+  // 地理院（日本の住所の正本）を優先する。両者が一致すれば Mapbox の結果を使う。
+  const prox = (startId && typeof DATA !== 'undefined' && DATA.starts[startId]) ? DATA.starts[startId] : null;
+  const [mb, gsi] = await Promise.all([
+    CONFIG.mapboxAccessToken ? geocodeMapbox(address, prox).catch(() => null) : null,
+    geocodeGsi(address).catch(() => null),
+  ]);
+  if (mb && gsi){
+    const apart = haversineM([mb.lat, mb.lon], [gsi.lat, gsi.lon]) > 500;
+    if (apart || (typeof mb.relevance === 'number' && mb.relevance < 0.8)) return gsi;
+    return mb;
+  }
+  const hit = mb || gsi;
+  if (!hit) throw new Error('住所が見つかりませんでした');
+  return hit;
 }
 async function fetchDirectionsCoords(from, to){
   if (!CONFIG.mapboxAccessToken) throw new Error('ルート計算には地図トークンが必要です');
@@ -474,7 +506,7 @@ function resamplePoints(coords, stepM){
 async function buildCustomRoute(item){
   const start = DATA.starts[item.startId];
   if (!start) throw new Error('駅が見つかりません');
-  const target = item.pin ? { lat: item.pin.lat, lon: item.pin.lon } : await geocodeAddress(item.address);
+  const target = item.pin ? { lat: item.pin.lat, lon: item.pin.lon } : await geocodeAddress(item.address, item.startId);
   const coords = await fetchDirectionsCoords({ lat: start.lat, lon: start.lon }, target);
   const pts = resamplePoints(coords, 30);
   const elevsRaw = [];
@@ -540,7 +572,7 @@ function renderCustomList(){
     const meta = document.createElement('div');
     meta.className = 'meta';
     const stName = (DATA && DATA.starts[item.startId]) ? DATA.starts[item.startId].name : item.startId;
-    meta.textContent = `${item.address} ／ 家賃 ${item.rent.toLocaleString()}円 ／ ${stName} ／ ${customStatus[item.id] || ''}${item.pin ? ' ／ 位置は手動確定' : ''}`;
+    meta.textContent = `${item.address ? item.address + ' ／ ' : ''}家賃 ${item.rent.toLocaleString()}円 ／ ${stName} ／ ${customStatus[item.id] || ''}${item.pin ? ' ／ 位置は手動確定' : ''}`;
     left.appendChild(title);
     left.appendChild(meta);
     const btn = document.createElement('button');
@@ -558,7 +590,58 @@ function renderCustomList(){
     el.appendChild(row);
   }
 }
+function disarmPick(){
+  if (!pickHandlers) return;
+  if (pickHandlers.leaflet && map) map.off('click', pickHandlers.leaflet);
+  if (pickHandlers.gl && glMap) glMap.off('click', pickHandlers.gl);
+  pickHandlers = null;
+  if (map) map.getContainer().style.cursor = '';
+  if (glMap) glMap.getCanvas().style.cursor = '';
+}
+function armPick(){
+  disarmPick();
+  const place = (lat, lon) => {
+    disarmPick();
+    // クリックイベントの処理中に showPendingPin が新しいクリックハンドラを
+    // 登録すると同じクリックで発火しかねないため、次タスクに回す
+    setTimeout(() => {
+      showPendingPin(lat, lon, true);
+      proposeNearestStation(lat, lon);
+      cfStatus('クリックした位置にピンを置きました。位置を確認して「この位置で登録する」を押してください');
+    }, 0);
+  };
+  if (CONFIG.mapboxAccessToken && glMap){
+    const h = e => place(e.lngLat.lat, e.lngLat.lng);
+    pickHandlers = { gl: h };
+    glMap.on('click', h);
+    glMap.getCanvas().style.cursor = 'crosshair';
+  } else if (map){
+    const h = e => place(e.latlng.lat, e.latlng.lng);
+    pickHandlers = { leaflet: h };
+    map.on('click', h);
+    map.getContainer().style.cursor = 'crosshair';
+  }
+  $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function proposeNearestStation(lat, lon){
+  let best = null, bestD = Infinity;
+  for (const [k, v] of Object.entries(DATA.starts)){
+    const d = haversineM([lat, lon], [v.lat, v.lon]);
+    if (d < bestD){ bestD = d; best = k; }
+  }
+  if (best) $('cf-start').value = best;
+}
+function setCfMode(mode){
+  cfMode = mode;
+  clearPendingPin();
+  $('cf-mode-address').classList.toggle('on', mode === 'address');
+  $('cf-mode-map').classList.toggle('on', mode === 'map');
+  $('cf-address-label').textContent = mode === 'map' ? '住所・メモ（任意）' : '住所（必須）';
+  $('cf-locate').textContent = mode === 'map' ? '地図をクリックして指定' : '住所から位置を確認';
+  cfStatus(mode === 'map' ? '「地図をクリックして指定」を押してから、地図の上で物件の場所をクリックしてください' : '');
+}
 function clearPendingPin(){
+  disarmPick();
   if (!pendingPin) return;
   if (pendingPin.leafletMarker && map) map.removeLayer(pendingPin.leafletMarker);
   if (pendingPin.leafletClick && map) map.off('click', pendingPin.leafletClick);
@@ -568,9 +651,10 @@ function clearPendingPin(){
   $('cf-pin-actions').style.display = 'none';
   $('cf-pin-note').style.display = 'none';
 }
-function showPendingPin(lat, lon){
+function showPendingPin(lat, lon, fromMap){
   clearPendingPin();
-  pendingPin = { lat, lon, moved: false };
+  // 地図クリックで置いたピンは最初から「ユーザーが置いた位置」なので保存対象
+  pendingPin = { lat, lon, moved: !!fromMap, fromMap: !!fromMap };
   if (CONFIG.mapboxAccessToken && glMap){
     const m = new mapboxgl.Marker({ draggable: true, color: '#c8451b' }).setLngLat([lon, lat]).addTo(glMap);
     pendingPin.glMarker = m;
@@ -588,25 +672,29 @@ function showPendingPin(lat, lon){
     map.setView([lat, lon], 15, { animate: false });
   }
   $('cf-pin-actions').style.display = '';
+  $('cf-pin-note').textContent = pendingPin.fromMap
+    ? 'クリックした位置にピンを置きました。ずれている場合はピンをドラッグするか、地図をクリックして直せます。この位置はあなたの設定として保存されます。'
+    : '地図にピンを置きました。ずれている場合はピンをドラッグするか、地図をクリックして直せます。ピンを動かすと、その位置があなたの設定として保存されます（動かさなければ座標は保存されません）。';
   $('cf-pin-note').style.display = '';
   // フォームが画面下部にあるため、ピンが見えるよう地図までスクロールする
   $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 async function onLocate(){
-  const address = $('cf-address').value.trim();
   const rent = parseInt($('cf-rent').value, 10);
-  if (!address){ cfStatus('住所を入力してください', true); return; }
   if (!rent || rent <= 0){ cfStatus('家賃を入力してください', true); return; }
+  if (cfMode === 'map'){
+    clearPendingPin();
+    armPick();
+    cfStatus('地図の上で物件の場所をクリックしてください');
+    return;
+  }
+  const address = $('cf-address').value.trim();
+  if (!address){ cfStatus('住所を入力してください', true); return; }
   cfStatus('座標を取得しています…');
   try {
-    const pos = await geocodeAddress(address);
-    showPendingPin(pos.lat, pos.lon);
-    let best = null, bestD = Infinity;
-    for (const [k, v] of Object.entries(DATA.starts)){
-      const d = haversineM([pos.lat, pos.lon], [v.lat, v.lon]);
-      if (d < bestD){ bestD = d; best = k; }
-    }
-    if (best) $('cf-start').value = best;
+    const pos = await geocodeAddress(address, $('cf-start').value || state.start);
+    showPendingPin(pos.lat, pos.lon, false);
+    proposeNearestStation(pos.lat, pos.lon);
     cfStatus('地図にピンを置きました。位置を確認して「この位置で登録する」を押してください');
   } catch(e){ cfStatus(e.message, true); }
 }
@@ -616,7 +704,7 @@ async function onConfirm(){
   const walkRaw = $('cf-walk').value.trim();
   const item = {
     id: Date.now().toString(36),
-    name: $('cf-name').value.trim().slice(0, 60),
+    name: $('cf-name').value.trim().slice(0, 60) || ($('cf-address').value.trim() ? '' : '地図で指定した物件'),
     address: $('cf-address').value.trim().slice(0, 120),
     rent: parseInt($('cf-rent').value, 10),
     walkMin: walkRaw === '' ? null : parseInt(walkRaw, 10),
@@ -654,6 +742,8 @@ function initCustom(){
     sel.appendChild(o);
   }
   sel.value = state.start;
+  $('cf-mode-address').onclick = () => setCfMode('address');
+  $('cf-mode-map').onclick = () => setCfMode('map');
   $('cf-locate').onclick = onLocate;
   $('cf-confirm').onclick = onConfirm;
   $('cf-cancel').onclick = () => { clearPendingPin(); cfStatus(''); };
