@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>温泉泉質マップ</title>
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
+<style>
+  :root { --ink:#222; --muted:#595959; --line:#ddd; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; color:var(--ink); }
+  header { padding: 12px 16px 8px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: var(--ink); margin: 0 0 4px; line-height: 1.6; }
+  .summary { font-size: 12px; color: var(--ink); margin: 0; line-height: 1.6; }
+  .notes { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.6; }
+  #filters { display:flex; flex-wrap:wrap; gap:6px; padding: 10px 16px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px;
+          border:1px solid var(--line); border-radius:999px; background:#fff; cursor:pointer; font-size:13px; color:var(--ink); }
+  .chip .dot { width:12px; height:12px; border-radius:50%; border:1px solid rgba(0,0,0,.25); }
+  .chip .dot.white { border:2px solid #555; }
+  .chip.off { background:#eee; color:#444; }
+  .chip.off .dot { opacity:.3; }
+  .chip.off .cnt { color:#444; }
+  .chip .cnt { color:var(--muted); font-size:12px; }
+  .chip.all { font-weight:700; }
+  .chip .vmark { font-size:11px; color:#7a4b00; font-weight:700; }
+  #mini-legend { display:none; }
+  #mapwrap { position:relative; }
+  #map { width:100%; height:56vh; background:#eef3f6; }
+  #token-banner { display:none; position:absolute; top:8px; left:8px; background:rgba(255,255,255,.92);
+                  border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:12px; color:var(--muted); }
+  #panel { position:absolute; top:8px; right:8px; width:340px; max-width:calc(100% - 16px);
+           background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px;
+           box-shadow:0 2px 10px rgba(0,0,0,.15); display:none; }
+  #panel h2 { font-size:16px; margin:0 24px 2px 0; }
+  #panel .place { font-size:12px; color:var(--muted); margin-bottom:8px; }
+  #panel .qchips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px; }
+  .qchip { display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:2px 8px; border-radius:999px;
+           border:1px solid rgba(0,0,0,.35); background:#fff; color:#111; }
+  .qchip .dot { width:10px; height:10px; border-radius:50%; border:1px solid rgba(0,0,0,.3); }
+  .qchip .dot.white { border:2px solid #555; }
+  .qchip .rep { font-weight:700; font-size:11px; }
+  #panel dl { font-size:13px; margin:0; display:grid; grid-template-columns:7.2em 1fr; column-gap:8px; }
+  #panel dt { color:var(--muted); font-size:11px; padding-top:7px; }
+  #panel dd { margin:0; padding-top:6px; }
+  #panel .close { position:absolute; top:6px; right:8px; width:32px; height:32px; border:none; background:none; font-size:18px; cursor:pointer; }
+  #visit-box { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; font-size:13px; }
+  #visit-box h3 { font-size:13px; margin:0 0 6px; }
+  #visit-box .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; }
+  #visit-box input[type="month"], #visit-box input[type="text"] { padding:6px 8px; font-size:13px; border:1px solid var(--line); border-radius:6px; }
+  #visit-box input[type="text"] { flex:1; min-width:140px; }
+  #visit-box button { padding:6px 12px; font-size:13px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  #visit-box .saved { color:var(--ink); }
+  #visit-box .local-note { font-size:11px; color:var(--muted); margin-top:6px; }
+  #full-notes { padding: 10px 16px 0; }
+  footer { padding: 10px 16px 20px; }
+  footer h3 { font-size:13px; margin: 6px 0; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; }
+  .legend .item { display:inline-flex; align-items:center; gap:5px; }
+  .legend .dot { width:11px; height:11px; border-radius:50%; border:1px solid rgba(0,0,0,.3); }
+  .legend .dot.white { border:2px solid #555; }
+  .legend .zero { color:#595959; }
+  .legend .zero .dot { opacity:.35; }
+  @media (max-width: 640px) {
+    #map { height:52vh; }
+    #panel { position:static; width:auto; margin:8px; box-shadow:none; }
+    #mini-legend { display:flex; flex-wrap:wrap; gap:3px 8px; padding:6px 16px 2px; font-size:10px; color:var(--ink); }
+    #mini-legend .item { display:inline-flex; align-items:center; gap:3px; }
+    #mini-legend .dot { width:9px; height:9px; border-radius:50%; border:1px solid rgba(0,0,0,.3); }
+    #mini-legend .dot.white { border:2px solid #555; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>温泉泉質マップ</h1>
+  <p class="sub">全国の温泉地を、泉質（環境省の掲示用10区分）で色分けした地図です。現在<span id="total-count"></span>の温泉地を収録し、泉質は温泉地ごとに公式の公表を出典つきで記録しています。</p>
+  <p class="summary">ピンの色は代表泉質の1色で、その地の全ての泉質ではありません。ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。詳しい注記は地図の下にあります。</p>
+</header>
+<div style="padding:10px 16px 0;">
+  <label for="search" style="font-size:13px;">温泉地を探す</label>
+  <input id="search" type="search" placeholder="温泉地名・都道府県・市区町村" style="margin-left:6px; padding:6px 10px; font-size:14px; min-height:36px; border:1px solid var(--line); border-radius:6px; width:min(320px, 70vw);">
+</div>
+<div id="filters"></div>
+<p class="notes" style="padding:0 16px;"><span id="visible-count"></span></p>
+<div id="mini-legend" aria-label="泉質の色対応（要約）"></div>
+<div id="mapwrap">
+  <div id="map"></div>
+  <div id="token-banner">MAPBOX_TOKEN 未設定のため地図は表示されません。地点一覧から詳細は確認できます。</div>
+  <div id="panel"></div>
+</div>
+<div id="full-notes">
+  <p class="notes">
+    全国の温泉地から選んで載せています（全ての温泉地を網羅したものではありません）。収録地は県ごとに、県が公表する統計等の範囲で上位の温泉地を選んでおり、県により収録数が異なる場合があります。<br>
+    泉質は源泉・施設ごとに異なります。この地図の泉質は、各温泉地について公式に掲示されているものです。<br>
+    ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。ピンの色は代表泉質の1色です。その地の全ての泉質はピンを開くと見られます。<br>
+    フィルタ: 泉質が1つでも該当する温泉地を表示します。チップの件数は泉質ごとの地の数で、複数の泉質がある地はそれぞれに数えます。収録が0件の泉質はチップを出していません。
+  </p>
+</div>
+<div id="sample-list" style="padding:8px 16px; font-size:13px;"></div>
+<footer>
+  <h3>凡例（泉質とピンの色）</h3>
+  <div class="legend" id="legend"></div>
+  <p class="notes" style="margin-top:8px;">
+    泉質は源泉・施設ごとに異なります。ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（詳細に全泉質を表示）。<br>
+    データ: 自作キュレーション表（CC BY 4.0）。各温泉地の出典は詳細パネルに表示します。
+  </p>
+</footer>
+<script>
+const MAPBOX_TOKEN = "pk.eyJ1IjoibWFjb3JpbCIsImEiOiJjbXk3bW52cDcyN2lmMnptdDk5amE1cnRuIn0._klyiijrTwFFaYt0eDQNcA"; // URL制限付きパブリックトークンを入れる（未設定時はバナー表示）
+
+const COLORS = {
+  "単純温泉":"#A6CEE3","塩化物泉":"#1F78B4","炭酸水素塩泉":"#009E73","硫酸塩泉":"#A6D854",
+  "二酸化炭素泉":"#FB9A99","含鉄泉":"#B15928","酸性泉":"#E31A1C","含よう素泉":"#FF7F00",
+  "硫黄泉":"#E5C02E","放射能泉":"#6A3D9A","泉質未確認":"#9E9E9E","泉質名なし":"#FFFFFF"
+};
+const QUALITIES = Object.keys(COLORS);
+const CONF_TEXT = {
+  "A":"（温泉地の公式団体・利用施設の公式情報で確認）",
+  "B":"（都道府県の公表情報で確認）",
+  "C":"（出典はあるが表記が曖昧）"
+};
+let DATA = [];
+const active = new Set(QUALITIES);
+let selected = null;
+let query = "";
+let listExpanded = false;
+const PREF_ORDER = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
+
+// 自分の訪問記録（端末内保存のみ。サーバーや公開データには送らない）
+// キーは同名の別地点と混ざらないよう「温泉地名|都道府県|市区町村」の複合キーにする
+function visitKey(p) { return `${p.onsen_area}|${p.prefecture}|${p.municipality}`; }
+const VISIT_KEY = "onsen-quality-visits-v1";
+function loadVisits() {
+  let v;
+  try { v = JSON.parse(localStorage.getItem(VISIT_KEY) || "{}"); } catch (e) { return {}; }
+  // 旧形式（地名だけのキー）からの移行: 一意に定まる地名だけ新キーへ移し、同名で判別できないものは落とす
+  let changed = false;
+  Object.keys(v).forEach(k => {
+    if (k.includes("|")) return;
+    const matches = DATA.filter(d => d.properties.onsen_area === k);
+    if (matches.length === 1) v[visitKey(matches[0].properties)] = v[k];
+    delete v[k];
+    changed = true;
+  });
+  if (changed) saveVisits(v);
+  return v;
+}
+function saveVisits(v) { localStorage.setItem(VISIT_KEY, JSON.stringify(v)); }
+
+function counts() {
+  const c = {}; QUALITIES.forEach(q => c[q] = 0);
+  DATA.forEach(d => d.properties.spring_qualities.forEach(q => { if (q in c) c[q]++; }));
+  return c;
+}
+function colorOf(q) { return COLORS[q] || COLORS["泉質未確認"]; }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function safeUrl(u) { return /^https?:\/\//i.test(String(u || "")) ? String(u) : ""; }
+function visible(d) {
+  if (!d.properties.spring_qualities.some(q => active.has(q))) return false;
+  if (!query) return true;
+  const p = d.properties;
+  return (p.onsen_area + p.prefecture + p.municipality).includes(query);
+}
+function dotClass(q) { return q === "泉質名なし" ? "dot white" : "dot"; }
+
+function renderFilters() {
+  const c = counts();
+  const el = document.getElementById("filters");
+  el.innerHTML = "";
+  const all = document.createElement("button");
+  all.className = "chip all"; all.textContent = "全て表示";
+  all.onclick = () => { QUALITIES.forEach(q => active.add(q)); selected = null; sync(); };
+  el.appendChild(all);
+  const none = document.createElement("button");
+  none.className = "chip all"; none.textContent = "全て解除";
+  none.onclick = () => { active.clear(); selected = null; sync(); };
+  el.appendChild(none);
+  QUALITIES.forEach(q => {
+    if (c[q] === 0) return; // 収録0件の泉質はチップを出さない（デザイン部共通方針6）
+    const b = document.createElement("button");
+    b.className = "chip" + (active.has(q) ? "" : " off");
+    b.setAttribute("aria-pressed", active.has(q) ? "true" : "false");
+    b.innerHTML = `<span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}<span class="cnt">${c[q]}</span>`;
+    b.onclick = () => { active.has(q) ? active.delete(q) : active.add(q); sync(); };
+    el.appendChild(b);
+  });
+}
+function renderLegend() {
+  const c = counts();
+  document.getElementById("legend").innerHTML = QUALITIES.map(q =>
+    `<span class="item ${c[q]===0 ? "zero" : ""}"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}</span>`).join("");
+  document.getElementById("mini-legend").innerHTML = QUALITIES.filter(q => c[q] > 0).map(q =>
+    `<span class="item"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}</span>`).join("");
+}
+function renderList() {
+  const el = document.getElementById("sample-list");
+  const vis = DATA.filter(visible);
+  const visits = loadVisits();
+  document.getElementById("visible-count").textContent = `表示中 ${vis.length} 地（全${DATA.length}地）。`;
+  const narrowed = vis.length < DATA.length;
+  if (!vis.length) {
+    el.innerHTML = "地点一覧: 該当する温泉地がありません。フィルタや検索を変えてください。";
+    return;
+  }
+  if (!listExpanded && !narrowed) {
+    el.innerHTML = `地点一覧: <button class="chip" id="list-open">全${DATA.length}地を表示する</button>（絞り込み中は自動で表示されます）`;
+    document.getElementById("list-open").onclick = () => { listExpanded = true; renderList(); };
+    return;
+  }
+  const items = vis.map(d => {
+    const v = visits[visitKey(d.properties)];
+    const rq = d.properties.representative_quality;
+    return `<button class="chip" data-idx="${DATA.indexOf(d)}" aria-label="${esc(d.properties.onsen_area)}、代表泉質は${esc(rq)}"><span class="${dotClass(rq)}" style="background:${colorOf(rq)}"></span>${esc(d.properties.onsen_area)}（${esc(rq)}）${v ? '<span class="vmark">訪問済み</span>' : ''}</button>`;
+  }).join(" ");
+  el.innerHTML = "地点一覧: " + items +
+    (listExpanded && !narrowed ? ' <button class="chip" id="list-close">一覧を閉じる</button>' : "");
+  el.querySelectorAll("button[data-idx]").forEach(b => b.onclick = () =>
+    showPanel(DATA[Number(b.dataset.idx)]));
+  const closeBtn = document.getElementById("list-close");
+  if (closeBtn) closeBtn.onclick = () => { listExpanded = false; renderList(); };
+}
+function showPanel(f, editMode) {
+  selected = f;
+  const d = f.properties;
+  const p = document.getElementById("panel");
+  const qchips = d.spring_qualities.map(q =>
+    `<span class="qchip"><span class="${dotClass(q)}" style="background:${colorOf(q)}"></span>${esc(q)}${q===d.representative_quality ? '<span class="rep">代表</span>' : ''}</span>`).join("");
+  const visits = loadVisits();
+  const v = visits[visitKey(d)];
+  const visitHtml = (v && !editMode)
+    ? `<div class="saved">訪問年月: ${esc(v.month || "未入力")}${v.note ? `<br>メモ: ${esc(v.note)}` : ""}</div>
+       <div class="row"><button id="visit-edit">編集する</button><button id="visit-del">記録を消す</button></div>`
+    : `<div class="row"><label>訪問年月 <input type="month" id="visit-month" value="${v ? esc(v.month || "") : ""}"></label></div>
+       <div class="row"><input type="text" id="visit-note" placeholder="自分のメモ（1行）" maxlength="100" value="${v ? esc(v.note || "") : ""}"><button id="visit-save">記録する</button></div>`;
+  const url = safeUrl(d.source_url);
+  p.innerHTML = `
+    <button class="close" aria-label="閉じる">×</button>
+    <h2>${esc(d.onsen_area)}</h2>
+    <div class="place">${esc(d.prefecture)} ${esc(d.municipality)}</div>
+    <div class="qchips">${qchips}</div>
+    <dl>
+      <dt>正式泉質名</dt><dd>${esc(d.official_quality_name)}</dd>
+      <dt>確度（出典の確かさ）</dt><dd>${esc(d.confidence)}${CONF_TEXT[d.confidence] || ""}</dd>
+      <dt>出典</dt><dd>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(d.source_title)}</a>` : esc(d.source_title)}（確認日: ${esc(d.checked_date)}）</dd>
+      <dt>ピンの位置</dt><dd>${esc(d.coord_source)}</dd>
+      ${d.note ? `<dt>補足</dt><dd>${esc(d.note)}</dd>` : ""}
+    </dl>
+    <div id="visit-box">
+      <h3>自分の訪問記録</h3>
+      ${visitHtml}
+      <p class="local-note">記録はこの端末の中にだけ保存され、公開データには含まれません。</p>
+    </div>`;
+  p.style.display = "block";
+  p.querySelector(".close").onclick = () => { p.style.display = "none"; selected = null; syncMap(); };
+  const saveBtn = document.getElementById("visit-save");
+  if (saveBtn) saveBtn.onclick = () => {
+    const month = document.getElementById("visit-month").value;
+    const note = document.getElementById("visit-note").value.trim();
+    const all = loadVisits();
+    all[visitKey(d)] = { month, note };
+    saveVisits(all);
+    showPanel(f); renderList();
+  };
+  const delBtn = document.getElementById("visit-del");
+  if (delBtn) delBtn.onclick = () => {
+    const all = loadVisits();
+    delete all[visitKey(d)];
+    saveVisits(all);
+    showPanel(f); renderList();
+  };
+  const editBtn = document.getElementById("visit-edit");
+  if (editBtn) editBtn.onclick = () => showPanel(f, true);
+  if (window.innerWidth <= 640) {
+    p.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  syncMap();
+}
+
+let map = null, markers = [];
+function syncMap() {
+  if (!map) return;
+  markers.forEach(m => m.remove()); markers = [];
+  DATA.filter(visible).forEach(f => {
+    const d = f.properties;
+    const el = document.createElement("div");
+    const multi = d.spring_qualities.length > 1;
+    const outline = d.representative_quality === "泉質名なし" ? "#555" : "#fff";
+    el.style.cssText = `width:${selected===f?24:18}px;height:${selected===f?24:18}px;border-radius:50%;
+      background:${colorOf(d.representative_quality)};border:${selected===f?3:2}px solid ${outline};box-shadow:0 0 3px rgba(0,0,0,.5);cursor:pointer;position:relative;`;
+    if (multi) {
+      const badge = document.createElement("span");
+      badge.textContent = d.spring_qualities.length;
+      badge.style.cssText = "position:absolute;top:-7px;right:-7px;width:14px;height:14px;border-radius:50%;background:#fff;border:1px solid #888;font-size:10px;line-height:14px;text-align:center;color:#111;";
+      el.appendChild(badge);
+    }
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", `${d.onsen_area}、代表泉質は${d.representative_quality}`);
+    el.title = `${d.onsen_area}（${d.representative_quality}）`;
+    const m = new mapboxgl.Marker({ element: el }).setLngLat(f.geometry.coordinates).addTo(map);
+    el.addEventListener("click", () => showPanel(f));
+    markers.push(m);
+  });
+}
+function sync() { renderFilters(); renderLegend(); renderList(); syncMap(); }
+
+document.getElementById("search").addEventListener("input", e => { query = e.target.value.trim(); sync(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    const p = document.getElementById("panel");
+    if (p.style.display === "block") { p.style.display = "none"; selected = null; syncMap(); }
+  }
+});
+
+fetch("data/onsen-quality.geojson")
+  .then(r => { if (!r.ok) throw new Error("geojson load failed"); return r.json(); })
+  .then(gj => {
+    DATA = gj.features.slice().sort((a, b) =>
+      (PREF_ORDER.indexOf(a.properties.prefecture) - PREF_ORDER.indexOf(b.properties.prefecture)) ||
+      a.properties.onsen_area.localeCompare(b.properties.onsen_area, "ja"));
+    document.getElementById("total-count").textContent = DATA.length + "地";
+    if (MAPBOX_TOKEN) {
+      mapboxgl.accessToken = MAPBOX_TOKEN;
+      map = new mapboxgl.Map({ container: "map", style: "mapbox://styles/mapbox/light-v11",
+        center: [138.5, 37.8], zoom: 4.4 });
+      map.on("load", syncMap);
+    } else {
+      document.getElementById("token-banner").style.display = "block";
+    }
+    sync();
+  })
+  .catch(e => {
+    document.getElementById("sample-list").textContent = "データの読み込みに失敗しました。再読み込みしてください。";
+  });
+</script>
+</body>
+</html>
