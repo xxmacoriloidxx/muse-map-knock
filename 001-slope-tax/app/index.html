@@ -59,6 +59,8 @@
   .verdict .vsub{font-size:12px;color:var(--sub);margin-top:3px}
   .selbar{display:none;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
   .selbar button{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+  .wage-custom{margin-top:6px;font-size:12px;color:var(--sub)}
+  .wage-custom input{width:96px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:#fff}
   .shop{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   #cards .shop:first-child{margin-top:0}
   .shop.win{border-color:var(--win);background:#fbfefc}
@@ -131,20 +133,28 @@
         <button id="tab-rent">家賃シナリオ</button>
       </div>
       <button class="btn" id="cf-open" style="display:none;width:100%">＋ マイ物件を登録（住所・家賃）</button>
+      <div class="note" id="rent-note" style="display:none">家賃シナリオは「往復×30日」で月額換算します。このシナリオで効く条件は時間単価だけです（荷物・方向・体重は買い物シナリオ用の条件です）。</div>
       <label>出発地（駅）</label>
       <select id="start"></select>
       <label>比べる2件（行き先A／行き先B）</label>
       <select id="pair-a"></select>
       <select id="pair-b" style="margin-top:6px"></select>
       <details class="presets-fold"><summary style="font-size:12px;color:var(--sub);margin:10px 0 4px;cursor:pointer">おすすめペア</summary><div class="seg" id="presets"></div></details>
+      <div id="grp-load">
       <label>荷物（復路）</label>
       <div class="seg" id="load"></div>
+      </div>
+      <div id="grp-direction">
       <label>方向</label>
       <div class="seg" id="direction"></div>
+      </div>
       <label>時間単価</label>
       <div class="seg" id="wage"></div>
+      <div class="wage-custom">自由入力 <input type="number" id="wage-input" min="100" max="50000" step="100"> 円/h</div>
+      <div id="grp-weight">
       <label>体重</label>
       <div class="seg" id="weight"></div>
+      </div>
     </div>
 
     <div class="card custom-form" id="custom-card" style="display:none">
@@ -309,6 +319,12 @@ function render(){
   fillSelect($('pair-b'), state.selB);
   $('custom-card').style.display = state.scenario === 'rent' ? '' : 'none';
   $('cf-open').style.display = state.scenario === 'rent' ? '' : 'none';
+  const isRent = state.scenario === 'rent';
+  $('grp-load').style.display = isRent ? 'none' : '';
+  $('grp-direction').style.display = isRent ? 'none' : '';
+  $('grp-weight').style.display = isRent ? 'none' : '';
+  $('rent-note').style.display = isRent ? '' : 'none';
+  const wi = $('wage-input'); if (document.activeElement !== wi) wi.value = state.wage;
   const presets = PRESETS[state.start + ':' + state.scenario] || [];
   const pEl = $('presets'); pEl.innerHTML = '';
   presets.forEach((p, idx) => {
@@ -361,7 +377,7 @@ function render(){
   const dirLabel = { out:'往路', back:'復路', round:'往復' }[opts.direction];
   const condLine = isShop
     ? `条件: 荷物${state.load}kg／${dirLabel}／時間単価 ${state.wage.toLocaleString()}円／体重 ${state.weight}kg`
-    : `条件: 往復×30日換算／時間単価 ${state.wage.toLocaleString()}円／体重 ${state.weight}kg`;
+    : `条件: 往復×30日換算／時間単価 ${state.wage.toLocaleString()}円`;
   $('verdict').innerHTML = `<span class="vbase">${esc(DATA.starts[state.start].name)}発：${esc(A.to)} vs ${esc(B.to)} ― ${isShop?'値札':'表示家賃'}は${esc(cheap.to)}が${fmt(expBase-cheapBase)}安い → </span>坂道税込みだと <b>${esc(winner.to)}が${fmt(Math.abs(realA-realB))}お得</b><div class="vsub">${condLine}</div>`;
   const sb = document.getElementById('selbar-text'); if (sb) sb.textContent = `${DATA.starts[state.start].name}：${A.to} vs ${B.to}`;
 }
@@ -838,6 +854,11 @@ async function init(){
   $('pair-b').onchange = e => { state.selB = +e.target.value; if (state.selB === state.selA) state.selA = state.selB === 0 ? 1 : 0; render(); };
   $('tab-shop').onclick = () => { state.scenario = 'shop'; resetSelection(); render(); };
   $('tab-rent').onclick = () => { state.scenario = 'rent'; resetSelection(); render(); };
+  $('wage-input').addEventListener('change', () => {
+    const v = parseInt($('wage-input').value, 10);
+    if (Number.isFinite(v)) state.wage = Math.min(50000, Math.max(100, v));
+    render();
+  });
   $('attribution').textContent = `標高: ${DATA.meta.elev_source} ・ ルート: ${DATA.meta.route_source} ・ 地図: © OpenStreetMap contributors ・ データ作成: ${DATA.meta.created_at}`;
   resetSelection();
   render();
