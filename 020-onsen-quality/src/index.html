@@ -291,7 +291,7 @@ function syncMap() {
     const multi = d.spring_qualities.length > 1;
     const outline = d.representative_quality === "泉質名なし" ? "#555" : "#fff";
     el.style.cssText = `width:${selected===f?24:18}px;height:${selected===f?24:18}px;border-radius:50%;
-      background:${colorOf(d.representative_quality)};border:${selected===f?3:2}px solid ${outline};box-shadow:0 0 3px rgba(0,0,0,.5);cursor:pointer;position:relative;`;
+      background:${colorOf(d.representative_quality)};border:${selected===f?3:2}px solid ${outline};box-shadow:0 0 3px rgba(0,0,0,.5);cursor:pointer;`;
     if (multi) {
       const badge = document.createElement("span");
       badge.textContent = d.spring_qualities.length;
