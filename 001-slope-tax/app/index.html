@@ -14,14 +14,38 @@
   header{padding:14px 20px 6px}
   header h1{margin:0;font-size:22px}
   header p{margin:4px 0 0;color:var(--sub);font-size:13px}
-  main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:12px 20px 20px;align-items:start}
-  @media (max-width:900px){main{grid-template-columns:1fr}}
+  /* レイアウト再構成（2026-12-31〜2027-01-01）: PCは右カラム上部に判定→条件→結果、
+     モバイルは判定を上部に置いて sticky で追随させる（UI/UXレビュー収束案） */
+  main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:12px 20px 20px;align-items:start;
+    grid-template-areas:"map verdict" "map ctl" "profile cards" "profile custom" "profile assump"}
+  .mapcard{grid-area:map;align-self:start}
+  .profile{grid-area:profile;align-self:start}
+  .verdict{grid-area:verdict}
+  .ctl{grid-area:ctl}
+  #cards{grid-area:cards}
+  #custom-card{grid-area:custom}
+  #assump{grid-area:assump}
+  @media (max-width:900px){
+    main{display:flex;flex-direction:column}
+    main>*{width:100%}
+    .verdict{order:1;position:sticky;top:0;z-index:1200;box-shadow:0 2px 8px rgba(34,48,60,.12)}
+    .verdict.stuck{padding:7px 12px;font-size:13px}
+    .verdict.stuck .vsub,.verdict.stuck .vbase{display:none}
+    #selbar{order:2;display:flex}
+    .mapcard{order:4}
+    #cards{order:5}
+    .profile{order:6}
+    #custom-card{order:7}
+    #assump{order:8}
+    .ctl{display:none}
+    main.ctl-open .ctl{display:block;order:3}
+    #map{height:300px}
+  }
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
   .card h2{margin:0 0 8px;font-size:14px}
   #map{height:400px;border-radius:10px}
   .legend{display:flex;gap:14px;flex-wrap:wrap;padding:8px 2px 0;font-size:12px;color:var(--sub)}
   .legend i{display:inline-block;width:22px;height:5px;border-radius:3px;vertical-align:middle;margin-right:5px}
-  .profile{margin-top:14px}
   .ctl label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
   .ctl select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;font-size:14px;background:#fff}
   .seg{display:flex;gap:6px;flex-wrap:wrap}
@@ -30,28 +54,34 @@
   .tabs{display:flex;gap:6px;margin-bottom:4px}
   .tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px;font-size:13px;cursor:pointer}
   .tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
-  .verdict{margin-top:14px;background:var(--win-soft);border:1px solid var(--win);border-radius:10px;padding:10px 12px;font-size:14px}
+  .verdict{background:var(--win-soft);border:1px solid var(--win);border-radius:10px;padding:10px 12px;font-size:14px}
   .verdict b{color:var(--win)}
+  .verdict .vsub{font-size:12px;color:var(--sub);margin-top:3px}
+  .selbar{display:none;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+  .selbar button{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
   .shop{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  #cards .shop:first-child{margin-top:0}
   .shop.win{border-color:var(--win);background:#fbfefc}
   .shop h3{margin:0;font-size:14px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
   .shop h3 .dist{font-size:12px;color:var(--sub);font-weight:400}
   .badge{font-size:11px;background:var(--win);color:#fff;border-radius:4px;padding:1px 7px}
-  .price{font-size:15px;margin-top:6px}
+  /* 価格行はグリッド化し「＝実質」を右端に揃える（デザイン部 原則1・台帳指摘）。
+     右カラム幅では家賃の3列1行が収まらないため、全画面で2段組（税は右上、実質は右下）にする */
+  .price{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline;font-size:15px;margin-top:6px}
   .price .real{font-size:22px;font-weight:800}
-  .price .plus{color:var(--accent);font-weight:700}
+  .price .plus{color:var(--accent);font-weight:700;justify-self:end;white-space:nowrap}
+  .price .p-real{grid-column:2;justify-self:end;white-space:nowrap}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .chip{font-size:12px;background:#eef2f4;border-radius:6px;padding:3px 8px}
   .chip b{font-size:13px}
   .updown{font-size:12px;color:var(--sub);margin-top:6px}
-  details{margin-top:14px}
   details summary{cursor:pointer;font-size:13px;font-weight:700}
   details .body{font-size:12px;color:var(--sub);line-height:1.7;padding-top:6px}
   .custom-form label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
   .custom-form input,.custom-form select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;font-size:14px;background:#fff}
   .custom-form .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:8px}
   .custom-form .status{font-size:12px;margin-top:8px;min-height:1.2em}
-  .custom-form .status.err{color:var(--steep)}
+  .custom-form .status.err{color:#b02a3c}
   .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;margin-top:10px}
   .btn.sub{background:#fff;color:var(--ink);margin-left:6px}
   .custom-item{display:flex;gap:8px;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0;font-size:13px}
@@ -63,15 +93,10 @@
 <body>
 <header>
   <h1>坂道税マップ</h1>
-  <p>坂は、住む人から見えない税金を取る ― 値札＋坂道税＝実質価格で比べる（文京区 目白台〜音羽／神楽坂／麻布十番〜六本木・元麻布の3エリア）。「坂道税」は時間と体力を換算したコストの比喩で、実際に徴収される税金ではありません</p>
+  <p>駅から2つの行き先までの「坂コスト」を比べて、値札＋坂道税＝実質価格で判定します。「坂道税」は実際に徴収される税金ではなく、上り坂で増える時間と体力を円に換算した比喩です</p>
 </header>
 
 <div style="padding:12px 20px 0">
-  <div class="card" style="border-left:4px solid var(--accent)">
-    <h2 style="margin:0 0 6px;font-size:14px">坂道税とは</h2>
-    <p style="margin:0;font-size:13px;line-height:1.8">上り坂で余分にかかる時間と体力を、円に換算した「見えないコスト」です。実際に払う税金ではなく、値札や家賃に足して比べるための比喩です。<br>
-    ポイントは、<b>下りで速くなる分は差し引かない（還付なし）</b>こと。買い物帰りの荷物の重さや、家賃なら往復×30日の積み重ねで効いてきます。</p>
-  </div>
   <details class="card" style="margin-top:10px">
     <summary>坂道税の考え方（くわしく）</summary>
     <div class="body">
@@ -85,8 +110,7 @@
 </div>
 
 <main>
-  <section>
-    <div class="card" style="padding:0;overflow:hidden">
+    <div class="card mapcard" style="padding:0;overflow:hidden">
       <div id="map"></div>
       <div class="legend" style="padding:8px 12px">
         <span><i style="background:var(--flat)"></i>ゆるい（〜4%）</span>
@@ -100,9 +124,7 @@
       <div id="profile"></div>
       <div class="updown" id="profile-cap"></div>
     </div>
-  </section>
 
-  <section>
     <div class="card ctl">
       <div class="tabs">
         <button class="on" id="tab-shop">買い物シナリオ</button>
@@ -114,8 +136,7 @@
       <label>比べる2件（行き先A／行き先B）</label>
       <select id="pair-a"></select>
       <select id="pair-b" style="margin-top:6px"></select>
-      <label>おすすめペア</label>
-      <div class="seg" id="presets"></div>
+      <details class="presets-fold"><summary style="font-size:12px;color:var(--sub);margin:10px 0 4px;cursor:pointer">おすすめペア</summary><div class="seg" id="presets"></div></details>
       <label>荷物（復路）</label>
       <div class="seg" id="load"></div>
       <label>方向</label>
@@ -126,7 +147,7 @@
       <div class="seg" id="weight"></div>
     </div>
 
-    <div class="card custom-form" id="custom-card" style="display:none;margin-top:14px">
+    <div class="card custom-form" id="custom-card" style="display:none">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <h2 style="margin:0">マイ物件を登録（住所・家賃）</h2>
         <button class="btn sub" id="cf-toggle" style="margin-top:0">開く</button>
@@ -162,19 +183,21 @@
     </div>
 
     <div class="verdict" id="verdict"></div>
+    <div class="selbar" id="selbar"><span id="selbar-text"></span><button id="selbar-btn" type="button">条件を変える</button></div>
     <div id="cards"></div>
 
-    <details class="card">
+    <details class="card" id="assump">
       <summary>前提を見る（式・係数・出典・限界）</summary>
       <div class="body">
         時間増: Tobler の歩行速度関数 v = 6·exp(−3.5·|勾配+0.05|) km/h（平坦基準 約5.04km/h との差を区間ごとに正の分だけ合算し、下りで速くなる分は差し引かない）<br>
         追加kcal: Pandolf の負荷運搬エネルギー式（地形係数 1.0 = 舗装路、下りは勾配0として計算）<br>
-        坂道税 = 時間増 × 時間単価（設定値。統計値ではない）／ おにぎり 200kcal/個は目安の設定値<br>
+        坂道税 = 時間増 × 時間単価（設定値。統計値ではない）<br>
+        候補の長さ: 比べる候補は徒歩10〜15分（約0.8〜1.2km）に揃えてあります。長さが揃うことで、差が坂の有無から来ていることが分かりやすくなります<br>
+        物件サンプル: 実在の物件ではなく代表点です。広さは単身向けの25〜28㎡に統一してあり、家賃の差が広さの差に引きずられないようにしています<br>
         2つの経験式の組み合わせによる概算の目安であり、医療・運動処方の数値ではありません<br>
         <span id="attribution"></span>
       </div>
     </details>
-  </section>
 </main>
 <footer>坂道税マップ。価格・家賃はサンプル値です。出典: 国土地理院（標高DEM）／ © OpenStreetMap contributors（地図・ルート）／ 地図エンジン切替時は © Mapbox © OpenStreetMap contributors</footer>
 
@@ -189,16 +212,16 @@ const CONFIG = { mapboxAccessToken: (window.SLOPE_TAX_CONFIG && window.SLOPE_TAX
 const state = { scenario:'shop', start:'mejiro', selA:0, selB:1, load:5, direction:'round', wage:1200, weight:55 };
 // おすすめペア: [行き先Aの終点ID, 行き先Bの終点ID, ラベル]（出発地×シナリオ別）
 const PRESETS = {
-  'mejiro:shop': [['ricos-mejirodai','seven-otowa','坂の上の安い店 vs 平坦な店'], ['maruetsu-gokokuji','peacock-mejiro','護国寺 vs 目白の高台']],
-  'gokokuji:shop': [['ricos-mejirodai','natlawson-edogawabashi','坂の上 vs 谷あいの店'], ['maruetsu-gokokuji','seven-takada','駅近 vs 高台']],
-  'ushigome-kagurazaka:shop': [['maibasu-edogawabashi','cups-kagurazaka','坂の下の安い店 vs 駅前'], ['famima-yarai','seven-edogawabashi-k','高台 vs 谷あい']],
-  'kagurazaka:shop': [['maibasu-suidobashi','famima-ushigome','坂の下 vs 駅前'], ['lawson-wakamiya','famima-sakashita','高台の南 vs 谷あいの北']],
-  'azabu-juban:shop': [['maibasu-motoazabu','seven-azabujuban','仙台坂の上の安い店 vs 駅前'], ['meijiya-roppongi','lawson-azabujuban','六本木の高台 vs 駅前']],
-  'mejiro:rent': [['housing-x','housing-b','坂の上 vs 低地寄り'], ['housing-a','housing-y','高台 vs 平坦']],
-  'gokokuji:rent': [['housing-x','housing-b','坂の上 vs 低地寄り'], ['housing-a','housing-y','高台 vs 平坦']],
-  'ushigome-kagurazaka:rent': [['housing-p','housing-q','坂の上 vs 坂の下'], ['housing-c','housing-d','中腹 vs 坂の下']],
-  'kagurazaka:rent': [['housing-p','housing-q','坂の上 vs 坂の下'], ['housing-c','housing-d','中腹 vs 坂の下']],
-  'azabu-juban:rent': [['housing-z','housing-w','高台 vs 平坦'], ['housing-e','housing-f','中腹 vs 平坦']],
+  'mejiro:shop': [['seven-chitosebashi','tobu-mejiro','坂だらけ vs ほどほど']],
+  'mejiro:rent': [['housing-b','housing-g','いちばん坂 vs 坂が少なめ'], ['housing-g','housing-b','坂の上 vs 坂の下']],
+  'gokokuji:shop': [['maruetsu-otsuka','ricos-sekiguchi','坂だらけ vs ほどほど']],
+  'gokokuji:rent': [['housing-i','housing-j','いちばん坂 vs 坂が少なめ'], ['housing-j','housing-i','坂の上 vs 坂の下']],
+  'ushigome-kagurazaka:shop': [['seijoishii-wakamatsu','seven-ushigome-s','いちばん坂 vs 坂が少なめ']],
+  'ushigome-kagurazaka:rent': [['housing-c','housing-q','いちばん坂 vs 坂が少なめ']],
+  'kagurazaka:shop': [['lawson-wakamatsu','inageya-shinogawa','いちばん坂 vs 坂が少なめ']],
+  'kagurazaka:rent': [['housing-c','housing-d','いちばん坂 vs 坂が少なめ']],
+  'azabu-juban:shop': [['maibasu-motoazabu','seven-azabu-s','坂だらけ vs 坂なし']],
+  'azabu-juban:rent': [['housing-e','housing-m','坂だらけ vs 坂なし'], ['housing-z','housing-m','坂の上 vs 坂の下']],
 };
 const endId = r => r.route_id.split('__')[1];
 function applyPreset(idx){
@@ -323,11 +346,11 @@ function render(){
   const card = (route, c, tax, base, real, win) => {
     const min = Math.round(c.extraSec / 60);
     const chips = isShop
-      ? `<span class="chip">時間増 <b>+${min}分</b></span><span class="chip">追加 <b>${Math.round(c.extraKcal)}kcal</b></span><span class="chip">おにぎり <b>約${(c.extraKcal/200).toFixed(1)}個分</b></span><span class="chip">税率 <b>${Math.round(tax/base*100)}%</b></span>`
+      ? `<span class="chip">時間増 <b>+${min}分</b></span><span class="chip">追加 <b>${Math.round(c.extraKcal)}kcal</b></span><span class="chip">税率 <b>${Math.round(tax/base*100)}%</b></span>`
       : `<span class="chip">坂込みの実質徒歩 <b>${Math.round(route.distance_m/80 + c.extraSec/60)}分</b>（表示 ${route.display_walk_min}分）</span><span class="chip">往復の時間増 <b>+${min}分/日</b></span><span class="chip">月額換算 <b>×30日</b></span>`;
     return `<div class="shop ${win?'win':''}">
-      <h3>${esc(route.to)} ${win?'<span class="badge">実質の勝ち</span>':''} <span class="dist">${(route.distance_m/1000).toFixed(1)}km・上り${route.elev_gain_m}m</span></h3>
-      <div class="price">${isShop?'値札':'家賃'} ${fmt(base)} ＋ <span class="plus">坂道税 ${isShop?'':'(月額) '}${fmt(tax)}</span> ＝ 実質 <span class="real">${fmt(real)}</span></div>
+      <h3>${esc(route.to)} ${win?'<span class="badge">実質の勝ち</span>':''} <span class="dist">${(route.distance_m/1000).toFixed(1)}km・上り${route.elev_gain_m}m${route.sample_area_m2 ? '・' + route.sample_area_m2 + '㎡' : ''}</span></h3>
+      <div class="price"><span>${isShop?'値札':'家賃'} <b>${fmt(base)}</b></span><span class="plus">＋ 坂道税 ${isShop?'':'(月額) '}${fmt(tax)}</span><span class="p-real">＝ 実質 <span class="real">${fmt(real)}</span></span></div>
       <div class="chips">${chips}</div>
       <div class="updown">上り: 標高 +${Math.round(c.upM)}m / 時間増 +${Math.round(c.upSec/60)}分 ・ 下り: 標高 ${Math.round(c.downM)}m / 時間増 +${Math.round(c.downSec/60)}分</div>
     </div>`;
@@ -335,7 +358,12 @@ function render(){
   $('cards').innerHTML = card(A, cA, taxAm, baseA, realA, winA) + card(B, cB, taxBm, baseB, realB, winB);
   const cheap = baseA <= baseB ? A : B, cheapBase = Math.min(baseA, baseB), expBase = Math.max(baseA, baseB);
   const winner = winA ? A : B;
-  $('verdict').innerHTML = `${isShop?'値札':'表示家賃'}は${esc(cheap.to)}が${fmt(expBase-cheapBase)}安い → 坂道税込みだと <b>${esc(winner.to)}が${fmt(Math.abs(realA-realB))}お得</b>`;
+  const dirLabel = { out:'往路', back:'復路', round:'往復' }[opts.direction];
+  const condLine = isShop
+    ? `条件: 荷物${state.load}kg／${dirLabel}／時間単価 ${state.wage.toLocaleString()}円／体重 ${state.weight}kg`
+    : `条件: 往復×30日換算／時間単価 ${state.wage.toLocaleString()}円／体重 ${state.weight}kg`;
+  $('verdict').innerHTML = `<span class="vbase">${esc(DATA.starts[state.start].name)}発：${esc(A.to)} vs ${esc(B.to)} ― ${isShop?'値札':'表示家賃'}は${esc(cheap.to)}が${fmt(expBase-cheapBase)}安い → </span>坂道税込みだと <b>${esc(winner.to)}が${fmt(Math.abs(realA-realB))}お得</b><div class="vsub">${condLine}</div>`;
+  const sb = document.getElementById('selbar-text'); if (sb) sb.textContent = `${DATA.starts[state.start].name}：${A.to} vs ${B.to}`;
 }
 function drawMap(A, B){
   if (CONFIG.mapboxAccessToken && glMap){ drawMapGL(A, B); return; }
@@ -766,8 +794,28 @@ function initCustom(){
   (async () => { for (const item of customItems) await resolveCustomItem(item); })();
 }
 
+function showDataError(msg){
+  const v = $('verdict');
+  v.style.background = '#fdeef0'; v.style.borderColor = '#b02a3c';
+  v.innerHTML = '';
+  const p = document.createElement('div');
+  p.textContent = 'ルートデータを読み込めませんでした（' + msg + '）。通信環境を確認して、再読み込みしてください。';
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn'; b.textContent = '再読み込み';
+  b.onclick = () => location.reload();
+  v.append(p, b);
+}
+
 async function init(){
-  DATA = await (await fetch('data/routes.json')).json();
+  try {
+    const res = await fetch('data/routes.json');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    DATA = await res.json();
+    if (!DATA || !Array.isArray(DATA.routes) || !DATA.routes.length || !DATA.starts) throw new Error('データが空です');
+  } catch(e) {
+    showDataError(e.message);
+    return;
+  }
   if (CONFIG.mapboxAccessToken){
     mapboxgl.accessToken = CONFIG.mapboxAccessToken;
     glMap = new mapboxgl.Map({ container:'map', style:'mapbox://styles/mapbox/streets-v12', center:[139.718, 35.719], zoom:13 });
@@ -796,6 +844,17 @@ async function init(){
   initCustom();
 }
 init();
+</script>
+<script>
+(function(){ var v=document.getElementById('verdict'); var s=document.createElement('div');
+  s.style.cssText='height:1px;flex:none;width:100%'; v.parentNode.insertBefore(s,v);
+  new IntersectionObserver(function(e){ v.classList.toggle('stuck', !e[0].isIntersecting); },
+    {rootMargin:'-1px 0px 0px 0px'}).observe(s); })();
+</script>
+<script>
+document.getElementById('selbar-btn').addEventListener('click', function(){
+  var m = document.querySelector('main'); var open = m.classList.toggle('ctl-open');
+  this.textContent = open ? '閉じる' : '条件を変える'; });
 </script>
 </body>
 </html>
