@@ -54,7 +54,42 @@
   #visit-box button { padding:6px 12px; font-size:13px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
   #visit-box .saved { color:var(--ink); }
   #visit-box .local-note { font-size:11px; color:var(--muted); margin-top:6px; }
-  #full-notes { padding: 10px 16px 0; }
+  #full-notes { padding: 10px 16px 0; grid-area: notes; }
+  #stage { display:grid; grid-template-columns:1fr; grid-template-areas:"map" "notes" "list"; }
+  #mapwrap { grid-area: map; }
+  #list-panel { grid-area: list; display:flex; flex-direction:column; background:#fff; border-top:1px solid var(--line); min-height:0; }
+  .lp-head { padding:8px 16px 4px; font-size:14px; }
+  .lp-head #list-count { color:var(--muted); font-size:12px; margin-left:6px; }
+  #list-legend { display:flex; flex-wrap:wrap; gap:3px 8px; padding:4px 16px 6px; font-size:10px; border-bottom:1px solid #eee; }
+  #list-legend .item { display:inline-flex; align-items:center; gap:3px; }
+  #list-legend .dot { width:9px; height:9px; border-radius:50%; border:1px solid rgba(0,0,0,.3); }
+  #list-legend .dot.white { border:2px solid #555; }
+  #region-jump { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 16px; border-bottom:1px solid #eee; }
+  #region-jump:empty { display:none; }
+  #region-jump .rj-label { font-size:10px; color:var(--muted); width:100%; }
+  #region-jump button { font-size:11px; border:1px solid var(--line); border-radius:999px; background:#fff; padding:3px 9px; min-height:28px; cursor:pointer; font-family:inherit; }
+  #sample-list { overflow-y:auto; max-height:62vh; }
+  .lpref { position:sticky; top:0; background:#eef3f6; padding:6px 12px; font-size:12px; font-weight:700; border-top:1px solid #ddd; border-bottom:1px solid #ddd; z-index:2; }
+  .lpref span { font-weight:400; color:var(--muted); font-size:11px; margin-left:6px; }
+  .lrow { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px 7px 12px; border:0; border-bottom:1px solid #e6e6e6; background:#fff; text-align:left; cursor:pointer; min-height:54px; font-family:inherit; color:var(--ink); }
+  .lrow:active { background:#f0f6fa; }
+  .lrow.sel { background:#eaf3fa; box-shadow:inset 3px 0 0 #1F78B4; }
+  .lrow .dotcol { width:14px; flex:0 0 14px; }
+  .lrow .dot { width:12px; height:12px; border-radius:50%; border:1px solid rgba(0,0,0,.3); display:block; }
+  .lrow .dot.white { border:2px solid #555; }
+  .lmain { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .lname { font-size:15px; font-weight:600; line-height:1.3; }
+  .lsub { font-size:11px; color:var(--muted); line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lvisit { font-size:10px; color:#7a4b00; font-weight:700; border:1px solid #d9b45b; border-radius:999px; padding:1px 6px; white-space:nowrap; }
+  .lchev { color:#999; font-size:16px; }
+  .no-hit { padding:10px 16px; font-size:13px; margin:0; }
+  @media (min-width: 1024px) {
+    #stage { grid-template-columns:330px 1fr; grid-template-areas:"list map" "notes notes"; }
+    #list-panel { border-top:0; border-right:1px solid var(--line); }
+    #sample-list { max-height:none; flex:1; min-height:0; }
+    .lp-head { padding:8px 12px 4px; }
+    #list-legend, #region-jump { padding-left:12px; padding-right:12px; }
+  }
   footer { padding: 10px 16px 20px; }
   footer h3 { font-size:13px; margin: 6px 0; }
   .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; }
@@ -86,6 +121,13 @@
 <div id="filters"></div>
 <p class="notes" style="padding:0 16px;"><span id="visible-count"></span></p>
 <div id="mini-legend" aria-label="泉質の色対応（要約）"></div>
+<div id="stage">
+<div id="list-panel">
+  <div class="lp-head"><b>地点一覧</b><span id="list-count"></span></div>
+  <div id="list-legend" aria-label="代表泉質の色（ミニ凡例）"></div>
+  <div id="region-jump"></div>
+  <div id="sample-list"></div>
+</div>
 <div id="mapwrap">
   <div id="map"></div>
   <div id="token-banner">MAPBOX_TOKEN 未設定のため地図は表示されません。地点一覧から詳細は確認できます。</div>
@@ -99,7 +141,7 @@
     フィルタ: 泉質が1つでも該当する温泉地を表示します。チップの件数は泉質ごとの地の数で、複数の泉質がある地はそれぞれに数えます。収録が0件の泉質はチップを出していません。
   </p>
 </div>
-<div id="sample-list" style="padding:8px 16px; font-size:13px;"></div>
+</div>
 <footer>
   <h3>凡例（泉質とピンの色）</h3>
   <div class="legend" id="legend"></div>
@@ -109,7 +151,7 @@
   </p>
 </footer>
 <script>
-const MAPBOX_TOKEN = "pk.eyJ1IjoibWFjb3JpbCIsImEiOiJjbXk3bW52cDcyN2lmMnptdDk5amE1cnRuIn0._klyiijrTwFFaYt0eDQNcA"; // URL制限付きパブリックトークンを入れる（未設定時はバナー表示）
+const MAPBOX_TOKEN = ""; // URL制限付きパブリックトークンを入れる（未設定時はバナー表示）
 
 const COLORS = {
   "単純温泉":"#A6CEE3","塩化物泉":"#1F78B4","炭酸水素塩泉":"#009E73","硫酸塩泉":"#A6D854",
@@ -126,7 +168,10 @@ let DATA = [];
 const active = new Set(QUALITIES);
 let selected = null;
 let query = "";
-let listExpanded = false;
+const REGIONS = [["北海道",["北海道"]],["東北",["青森県","岩手県","宮城県","秋田県","山形県","福島県"]],["関東",["茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県"]],["中部",["新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県"]],["近畿",["三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県"]],["中国",["鳥取県","島根県","岡山県","広島県","山口県"]],["四国",["徳島県","香川県","愛媛県","高知県"]],["九州",["福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"]]];
+const PREF_REGION = {};
+REGIONS.forEach(([r, ps]) => ps.forEach(p => { PREF_REGION[p] = r; }));
+const SHORT = {"単純温泉":"単純","塩化物泉":"塩化物","炭酸水素塩泉":"炭酸水素塩","硫酸塩泉":"硫酸塩","二酸化炭素泉":"二酸化炭素","含鉄泉":"含鉄","酸性泉":"酸性","含よう素泉":"含よう素","硫黄泉":"硫黄","放射能泉":"放射能","泉質未確認":"未確認","泉質名なし":"泉質名なし"};
 const PREF_ORDER = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
 
 // 自分の訪問記録（端末内保存のみ。サーバーや公開データには送らない）
@@ -197,32 +242,64 @@ function renderLegend() {
   document.getElementById("mini-legend").innerHTML = QUALITIES.filter(q => c[q] > 0).map(q =>
     `<span class="item"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}</span>`).join("");
 }
+function markSelectedRow() {
+  document.querySelectorAll("#sample-list .lrow").forEach(r => r.classList.remove("sel"));
+  if (selected) {
+    const row = document.querySelector(`#sample-list .lrow[data-idx="${DATA.indexOf(selected)}"]`);
+    if (row) row.classList.add("sel");
+  }
+}
 function renderList() {
   const el = document.getElementById("sample-list");
   const vis = DATA.filter(visible);
   const visits = loadVisits();
   document.getElementById("visible-count").textContent = `表示中 ${vis.length} 地（全${DATA.length}地）。`;
-  const narrowed = vis.length < DATA.length;
+  document.getElementById("list-count").textContent = vis.length ? `${vis.length}地` : "";
+  const cnt = {};
+  QUALITIES.forEach(q => { cnt[q] = 0; });
+  vis.forEach(d => d.properties.spring_qualities.forEach(q => { if (q in cnt) cnt[q]++; }));
+  document.getElementById("list-legend").innerHTML = QUALITIES.filter(q => cnt[q] > 0).map(q =>
+    `<span class="item"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${SHORT[q] || q}</span>`).join("");
+  const byPref = new Map();
+  vis.forEach(d => {
+    const p = d.properties.prefecture;
+    if (!byPref.has(p)) byPref.set(p, []);
+    byPref.get(p).push(d);
+  });
+  const regionFirst = {};
+  REGIONS.forEach(([r, ps]) => {
+    const f = ps.find(p => byPref.has(p));
+    if (f) regionFirst[r] = f;
+  });
+  const jumpEl = document.getElementById("region-jump");
+  jumpEl.innerHTML = Object.keys(regionFirst).length
+    ? `<span class="rj-label">地方へジャンプ</span>` + Object.keys(regionFirst).map(r => `<button data-region="${r}">${r}</button>`).join("")
+    : "";
+  jumpEl.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const head = el.querySelector(`[data-pref="${regionFirst[b.dataset.region]}"]`);
+    if (head) {
+      const y = head.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      el.scrollTo({ top: y, behavior: "smooth" });
+    }
+  });
   if (!vis.length) {
-    el.innerHTML = "地点一覧: 該当する温泉地がありません。フィルタや検索を変えてください。";
+    el.innerHTML = `<p class="no-hit">該当する温泉地がありません。フィルタや検索を変えてください。</p>`;
     return;
   }
-  if (!listExpanded && !narrowed) {
-    el.innerHTML = `地点一覧: <button class="chip" id="list-open">全${DATA.length}地を表示する</button>（絞り込み中は自動で表示されます）`;
-    document.getElementById("list-open").onclick = () => { listExpanded = true; renderList(); };
-    return;
-  }
-  const items = vis.map(d => {
-    const v = visits[visitKey(d.properties)];
-    const rq = d.properties.representative_quality;
-    return `<button class="chip" data-idx="${DATA.indexOf(d)}" aria-label="${esc(d.properties.onsen_area)}、代表泉質は${esc(rq)}"><span class="${dotClass(rq)}" style="background:${colorOf(rq)}"></span>${esc(d.properties.onsen_area)}（${esc(rq)}）${v ? '<span class="vmark">訪問済み</span>' : ''}</button>`;
-  }).join(" ");
-  el.innerHTML = "地点一覧: " + items +
-    (listExpanded && !narrowed ? ' <button class="chip" id="list-close">一覧を閉じる</button>' : "");
+  el.innerHTML = PREF_ORDER.filter(p => byPref.has(p)).map(p => {
+    const rows = byPref.get(p).map(d => {
+      const pr = d.properties;
+      const v = visits[visitKey(pr)];
+      const rq = pr.representative_quality;
+      const n = pr.spring_qualities.length;
+      const sub = `${pr.municipality} ・ ${rq}${n > 1 ? ` ・ 他${n - 1}泉質` : ""}`;
+      return `<button class="lrow" data-idx="${DATA.indexOf(d)}" aria-label="${esc(pr.onsen_area)}（${esc(p)} ${esc(pr.municipality)}）、代表泉質は${esc(rq)}"><span class="dotcol"><span class="${dotClass(rq)}" style="background:${colorOf(rq)}"></span></span><span class="lmain"><span class="lname">${esc(pr.onsen_area)}</span><span class="lsub">${esc(sub)}</span></span>${v ? '<span class="lvisit">✓訪問済み</span>' : ""}<span class="lchev">›</span></button>`;
+    }).join("");
+    return `<div class="lpref" data-pref="${esc(p)}">${esc(p)}<span>${byPref.get(p).length}地</span></div>` + rows;
+  }).join("");
   el.querySelectorAll("button[data-idx]").forEach(b => b.onclick = () =>
     showPanel(DATA[Number(b.dataset.idx)]));
-  const closeBtn = document.getElementById("list-close");
-  if (closeBtn) closeBtn.onclick = () => { listExpanded = false; renderList(); };
+  markSelectedRow();
 }
 function showPanel(f, editMode) {
   selected = f;
@@ -256,6 +333,7 @@ function showPanel(f, editMode) {
       <p class="local-note">記録はこの端末の中にだけ保存され、公開データには含まれません。</p>
     </div>`;
   p.style.display = "block";
+  markSelectedRow();
   p.querySelector(".close").onclick = () => { p.style.display = "none"; selected = null; syncMap(); };
   const saveBtn = document.getElementById("visit-save");
   if (saveBtn) saveBtn.onclick = () => {
