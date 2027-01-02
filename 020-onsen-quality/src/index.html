@@ -64,6 +64,18 @@
   #list-legend .item { display:inline-flex; align-items:center; gap:3px; }
   #list-legend .dot { width:9px; height:9px; border-radius:50%; border:1px solid rgba(0,0,0,.3); }
   #list-legend .dot.white { border:2px solid #555; }
+  .lp-search { display:flex; align-items:center; gap:8px; padding:10px 16px 2px; }
+  .lp-search label { font-size:12px; color:var(--muted); flex:0 0 auto; }
+  .lp-search input { flex:1 1 auto; min-width:0; padding:6px 10px; font-size:14px; min-height:36px; border:1px solid var(--line); border-radius:6px; font-family:inherit; }
+  #quality-filter { display:flex; flex-wrap:wrap; gap:2px 4px; padding:6px 12px 6px; border-bottom:1px solid #eee; align-items:center; }
+  .qf-item { display:inline-flex; align-items:center; gap:4px; border:0; background:none; padding:3px 5px; min-height:28px; font-size:12px; font-family:inherit; color:var(--ink); cursor:pointer; border-radius:4px; }
+  .qf-item .dot { width:11px; height:11px; border-radius:50%; border:1px solid rgba(0,0,0,.3); flex:0 0 auto; }
+  .qf-item .dot.white { border:2px solid #555; }
+  .qf-item.off { opacity:.42; }
+  .qf-item.off .dot { filter:grayscale(1); }
+  .qf-all { border:0; background:none; font-size:11px; font-family:inherit; color:#1F78B4; cursor:pointer; padding:3px 5px; min-height:28px; text-decoration:underline; }
+  #status-bar { display:flex; align-items:center; gap:8px; min-height:32px; padding:4px 16px; font-size:12px; border-bottom:1px solid #eee; }
+  #status-bar .clear-btn { margin-left:auto; border:1px solid var(--line); background:#fff; border-radius:999px; font-size:11px; font-family:inherit; padding:2px 10px; min-height:26px; cursor:pointer; flex:0 0 auto; }
   #region-jump { display:flex; flex-wrap:nowrap; gap:4px; align-items:center; padding:6px 16px; border-bottom:1px solid #eee; overflow-x:auto; }
   #region-jump:empty { display:none; }
   #region-jump .rj-label { font-size:10px; color:var(--muted); flex:0 0 auto; }
@@ -87,8 +99,9 @@
     #stage { grid-template-columns:330px 1fr; grid-template-rows:56vh auto; grid-template-areas:"list map" "notes notes"; }
     #list-panel { border-top:0; border-right:1px solid var(--line); }
     #sample-list { max-height:none; flex:1; min-height:0; }
-    .lp-head { padding:8px 12px 4px; }
-    #list-legend, #region-jump { padding-left:12px; padding-right:12px; }
+    .lp-search { padding-left:12px; padding-right:12px; }
+    #quality-filter, #region-jump { padding-left:12px; padding-right:12px; }
+    #status-bar { padding-left:12px; padding-right:12px; }
   }
   footer { padding: 10px 16px 20px; }
   footer h3 { font-size:13px; margin: 6px 0; }
@@ -112,19 +125,13 @@
 <header>
   <h1>温泉泉質マップ</h1>
   <p class="sub">全国の温泉地を、泉質（環境省の掲示用10区分）で色分けした地図です。現在<span id="total-count"></span>の温泉地を収録し、泉質は温泉地ごとに公式の公表を出典つきで記録しています。</p>
-  <p class="summary">ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（泉質で絞り込み中は、選択中の泉質の色になります）。ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。詳しい注記は地図の下にあります。</p>
 </header>
-<div style="padding:10px 16px 0;">
-  <label for="search" style="font-size:13px;">温泉地を探す</label>
-  <input id="search" type="search" placeholder="温泉地名・都道府県・市区町村" style="margin-left:6px; padding:6px 10px; font-size:14px; min-height:36px; border:1px solid var(--line); border-radius:6px; width:min(320px, 70vw);">
-</div>
-<div id="filters"></div>
-<p class="notes" style="padding:0 16px;"><span id="visible-count"></span></p>
 <div id="mini-legend" aria-label="泉質の色対応（要約）"></div>
 <div id="stage">
-<div id="list-panel">
-  <div class="lp-head"><b>地点一覧</b><span id="list-count"></span></div>
-  <div id="list-legend" aria-label="代表泉質の色（ミニ凡例）"></div>
+<div id="list-panel" aria-label="地点一覧">
+  <div class="lp-search"><label for="search">温泉地を探す</label><input id="search" type="search" placeholder="温泉地名・都道府県・市区町村"></div>
+  <div id="quality-filter" aria-label="泉質で絞り込み（タップでオン・オフ）"></div>
+  <div id="status-bar"></div>
   <div id="region-jump"></div>
   <div id="sample-list"></div>
 </div>
@@ -138,12 +145,12 @@
     全国の温泉地から選んで載せています（全ての温泉地を網羅したものではありません）。収録地は県ごとに、県が公表する統計等の範囲で上位の温泉地を選んでおり、県により収録数が異なる場合があります。<br>
     泉質は源泉・施設ごとに異なります。この地図の泉質は、各温泉地について公式に掲示されているものです。<br>
     ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。ピンの色は代表泉質の1色です（泉質で絞り込み中は、選択中の泉質の色になります）。その地の全ての泉質はピンを開くと見られます。<br>
-    フィルタ: 泉質が1つでも該当する温泉地を表示します。チップの件数は泉質ごとの地の数で、複数の泉質がある地はそれぞれに数えます。収録が0件の泉質はチップを出していません。
+    フィルタ: 一覧の上の泉質名をタップすると、表示・非表示を切り替えます。泉質が1つでも該当する温泉地を表示します。収録が0件の泉質は出していません。
   </p>
 </div>
 </div>
 <footer>
-  <h3>凡例（泉質とピンの色）</h3>
+  <h3>全泉質の色対応表</h3>
   <div class="legend" id="legend"></div>
   <p class="notes" style="margin-top:8px;">
     泉質は源泉・施設ごとに異なります。ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（詳細に全泉質を表示。泉質で絞り込み中は、選択中の泉質の色で表示します）。<br>
@@ -221,26 +228,55 @@ function visible(d) {
 function dotClass(q) { return q === "泉質名なし" ? "dot white" : "dot"; }
 
 function renderFilters() {
+  // 凡例型フィルタ（2027-01-03 本人決定【1】）: 色ドット＋短縮名の凡例そのままの見た目で、タップでオン・オフ。
+  // オフは文字を薄くしドットを灰色にする。収録0件の泉質は出さない（デザイン部共通方針6）
   const c = counts();
-  const el = document.getElementById("filters");
+  const el = document.getElementById("quality-filter");
   el.innerHTML = "";
-  const all = document.createElement("button");
-  all.className = "chip all"; all.textContent = "全て表示";
-  all.onclick = () => { QUALITIES.forEach(q => active.add(q)); selected = null; sync(); };
-  el.appendChild(all);
-  const none = document.createElement("button");
-  none.className = "chip all"; none.textContent = "全て解除";
-  none.onclick = () => { active.clear(); selected = null; sync(); };
-  el.appendChild(none);
   QUALITIES.forEach(q => {
-    if (c[q] === 0) return; // 収録0件の泉質はチップを出さない（デザイン部共通方針6）
+    if (c[q] === 0) return;
     const b = document.createElement("button");
-    b.className = "chip" + (active.has(q) ? "" : " off");
+    b.className = "qf-item" + (active.has(q) ? "" : " off");
     b.setAttribute("aria-pressed", active.has(q) ? "true" : "false");
-    b.innerHTML = `<span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}<span class="cnt">${c[q]}</span>`;
+    b.setAttribute("aria-label", `${q}の表示を切り替え`);
+    b.innerHTML = `<span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${SHORT[q] || q}`;
     b.onclick = () => { active.has(q) ? active.delete(q) : active.add(q); sync(); };
     el.appendChild(b);
   });
+  const all = document.createElement("button");
+  all.className = "qf-all"; all.textContent = "全て表示";
+  all.onclick = () => { QUALITIES.forEach(q => active.add(q)); selected = null; sync(); };
+  el.appendChild(all);
+  const none = document.createElement("button");
+  none.className = "qf-all"; none.textContent = "全て解除";
+  none.onclick = () => { active.clear(); selected = null; sync(); };
+  el.appendChild(none);
+}
+function renderStatus(visCount) {
+  // 状態バー（2027-01-03 本人決定【2】）: 常時表示で高さ固定。全表示中は「全N地表示中」、
+  // 絞り込み中は「絞り込み中: N地/全M地（条件の要約）」＋解除ボタン。件数表示はこの行に一本化する
+  const bar = document.getElementById("status-bar");
+  const isF = filtering() || !!query;
+  if (!isF) {
+    bar.innerHTML = `<span>全${DATA.length}地表示中</span>`;
+    return;
+  }
+  let summary = "";
+  if (query) {
+    summary = `（検索「${esc(query)}」）`;
+  } else {
+    const c = counts();
+    const on = QUALITIES.filter(q => active.has(q) && c[q] > 0);
+    summary = on.length <= 3 ? `（${on.join("・")}のいずれか）` : `（泉質${on.length}種のいずれか）`;
+  }
+  bar.innerHTML = `<span>絞り込み中: ${visCount}地/${DATA.length}地${summary}</span><button class="clear-btn">解除</button>`;
+  bar.querySelector(".clear-btn").onclick = () => {
+    QUALITIES.forEach(q => active.add(q));
+    query = "";
+    document.getElementById("search").value = "";
+    selected = null;
+    sync();
+  };
 }
 function renderLegend() {
   const c = counts();
@@ -260,13 +296,7 @@ function renderList() {
   const el = document.getElementById("sample-list");
   const vis = DATA.filter(visible);
   const visits = loadVisits();
-  document.getElementById("visible-count").textContent = `表示中 ${vis.length} 地（全${DATA.length}地）。`;
-  document.getElementById("list-count").textContent = vis.length ? `${vis.length}地` : "";
-  const cnt = {};
-  QUALITIES.forEach(q => { cnt[q] = 0; });
-  vis.forEach(d => d.properties.spring_qualities.forEach(q => { if (q in cnt) cnt[q]++; }));
-  document.getElementById("list-legend").innerHTML = QUALITIES.filter(q => cnt[q] > 0).map(q =>
-    `<span class="item"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${SHORT[q] || q}</span>`).join("");
+  renderStatus(vis.length);
   const byPref = new Map();
   vis.forEach(d => {
     const p = d.properties.prefecture;
