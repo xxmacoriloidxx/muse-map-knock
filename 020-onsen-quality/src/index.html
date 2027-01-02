@@ -68,7 +68,7 @@
   #region-jump:empty { display:none; }
   #region-jump .rj-label { font-size:10px; color:var(--muted); flex:0 0 auto; }
   #region-jump button { font-size:11px; border:1px solid var(--line); border-radius:999px; background:#fff; padding:3px 9px; min-height:28px; cursor:pointer; font-family:inherit; flex:0 0 auto; }
-  #sample-list { overflow-y:auto; max-height:62vh; }
+  #sample-list { overflow-y:auto; max-height:62vh; position:relative; }
   .lpref { position:sticky; top:0; background:#eef3f6; padding:6px 12px; font-size:12px; font-weight:700; border-top:1px solid #ddd; border-bottom:1px solid #ddd; z-index:2; }
   .lpref span { font-weight:400; color:var(--muted); font-size:11px; margin-left:6px; }
   .lrow { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px 7px 12px; border:0; border-bottom:1px solid #e6e6e6; background:#fff; text-align:left; cursor:pointer; min-height:54px; font-family:inherit; color:var(--ink); }
@@ -277,7 +277,7 @@ function renderList() {
     : "";
   jumpEl.querySelectorAll("button").forEach(b => b.onclick = () => {
     const head = el.querySelector(`[data-pref="${regionFirst[b.dataset.region]}"]`);
-    if (head) head.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (head) el.scrollTop = Math.max(0, head.offsetTop - 6);
   });
   if (!vis.length) {
     el.innerHTML = `<p class="no-hit">該当する温泉地がありません。フィルタや検索を変えてください。</p>`;
