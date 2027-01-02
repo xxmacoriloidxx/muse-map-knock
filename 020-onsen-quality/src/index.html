@@ -32,6 +32,7 @@
   #token-banner { display:none; position:absolute; top:8px; left:8px; background:rgba(255,255,255,.92);
                   border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:12px; color:var(--muted); }
   #panel { position:absolute; top:8px; right:8px; width:340px; max-width:calc(100% - 16px);
+           max-height:calc(100% - 44px); overflow-y:auto;
            background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px;
            box-shadow:0 2px 10px rgba(0,0,0,.15); display:none; }
   #panel h2 { font-size:16px; margin:0 24px 2px 0; }
@@ -96,7 +97,8 @@
   .lchev { color:#999; font-size:16px; }
   .no-hit { padding:10px 16px; font-size:13px; margin:0; }
   @media (min-width: 1024px) {
-    #stage { grid-template-columns:330px 1fr; grid-template-rows:56vh auto; grid-template-areas:"list map" "notes notes"; }
+    #stage { grid-template-columns:330px 1fr; grid-template-rows:74vh auto; grid-template-areas:"list map" "notes notes"; }
+    #map { height:100%; }
     #list-panel { border-top:0; border-right:1px solid var(--line); }
     #sample-list { max-height:none; flex:1; min-height:0; }
     .lp-search { padding-left:12px; padding-right:12px; }
