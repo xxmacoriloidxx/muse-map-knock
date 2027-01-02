@@ -152,8 +152,6 @@
 </div>
 </div>
 <footer>
-  <h3>全泉質の色対応表</h3>
-  <div class="legend" id="legend"></div>
   <p class="notes" style="margin-top:8px;">
     泉質は源泉・施設ごとに異なります。ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（詳細に全泉質を表示。泉質で絞り込み中は、選択中の泉質の色で表示します）。<br>
     データ: 自作キュレーション表（CC BY 4.0）。各温泉地の出典は詳細パネルに表示します。
@@ -281,9 +279,9 @@ function renderStatus(visCount) {
   };
 }
 function renderLegend() {
+  // モバイルで地図の上に小さく出る色対応の要約だけを描く。下部の色対応表は廃止済み
+  // （凡例型フィルタが色対応表を兼ねる。2027-01-03 本人決定）
   const c = counts();
-  document.getElementById("legend").innerHTML = QUALITIES.map(q =>
-    `<span class="item ${c[q]===0 ? "zero" : ""}"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}</span>`).join("");
   document.getElementById("mini-legend").innerHTML = QUALITIES.filter(q => c[q] > 0).map(q =>
     `<span class="item"><span class="${dotClass(q)}" style="background:${COLORS[q]}"></span>${q}</span>`).join("");
 }
