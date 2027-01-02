@@ -277,10 +277,7 @@ function renderList() {
     : "";
   jumpEl.querySelectorAll("button").forEach(b => b.onclick = () => {
     const head = el.querySelector(`[data-pref="${regionFirst[b.dataset.region]}"]`);
-    if (head) {
-      const y = head.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-      el.scrollTo({ top: y, behavior: "smooth" });
-    }
+    if (head) head.scrollIntoView({ block: "start", behavior: "smooth" });
   });
   if (!vis.length) {
     el.innerHTML = `<p class="no-hit">該当する温泉地がありません。フィルタや検索を変えてください。</p>`;
