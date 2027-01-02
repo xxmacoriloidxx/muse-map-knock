@@ -64,10 +64,10 @@
   #list-legend .item { display:inline-flex; align-items:center; gap:3px; }
   #list-legend .dot { width:9px; height:9px; border-radius:50%; border:1px solid rgba(0,0,0,.3); }
   #list-legend .dot.white { border:2px solid #555; }
-  #region-jump { display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 16px; border-bottom:1px solid #eee; }
+  #region-jump { display:flex; flex-wrap:nowrap; gap:4px; align-items:center; padding:6px 16px; border-bottom:1px solid #eee; overflow-x:auto; }
   #region-jump:empty { display:none; }
-  #region-jump .rj-label { font-size:10px; color:var(--muted); width:100%; }
-  #region-jump button { font-size:11px; border:1px solid var(--line); border-radius:999px; background:#fff; padding:3px 9px; min-height:28px; cursor:pointer; font-family:inherit; }
+  #region-jump .rj-label { font-size:10px; color:var(--muted); flex:0 0 auto; }
+  #region-jump button { font-size:11px; border:1px solid var(--line); border-radius:999px; background:#fff; padding:3px 9px; min-height:28px; cursor:pointer; font-family:inherit; flex:0 0 auto; }
   #sample-list { overflow-y:auto; max-height:62vh; }
   .lpref { position:sticky; top:0; background:#eef3f6; padding:6px 12px; font-size:12px; font-weight:700; border-top:1px solid #ddd; border-bottom:1px solid #ddd; z-index:2; }
   .lpref span { font-weight:400; color:var(--muted); font-size:11px; margin-left:6px; }
