@@ -112,7 +112,7 @@
 <header>
   <h1>温泉泉質マップ</h1>
   <p class="sub">全国の温泉地を、泉質（環境省の掲示用10区分）で色分けした地図です。現在<span id="total-count"></span>の温泉地を収録し、泉質は温泉地ごとに公式の公表を出典つきで記録しています。</p>
-  <p class="summary">ピンの色は代表泉質の1色で、その地の全ての泉質ではありません。ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。詳しい注記は地図の下にあります。</p>
+  <p class="summary">ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（泉質で絞り込み中は、選択中の泉質の色になります）。ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。詳しい注記は地図の下にあります。</p>
 </header>
 <div style="padding:10px 16px 0;">
   <label for="search" style="font-size:13px;">温泉地を探す</label>
@@ -137,7 +137,7 @@
   <p class="notes">
     全国の温泉地から選んで載せています（全ての温泉地を網羅したものではありません）。収録地は県ごとに、県が公表する統計等の範囲で上位の温泉地を選んでおり、県により収録数が異なる場合があります。<br>
     泉質は源泉・施設ごとに異なります。この地図の泉質は、各温泉地について公式に掲示されているものです。<br>
-    ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。ピンの色は代表泉質の1色です。その地の全ての泉質はピンを開くと見られます。<br>
+    ピンの位置は温泉地の代表点で、源泉・施設の位置ではありません。ピンの色は代表泉質の1色です（泉質で絞り込み中は、選択中の泉質の色になります）。その地の全ての泉質はピンを開くと見られます。<br>
     フィルタ: 泉質が1つでも該当する温泉地を表示します。チップの件数は泉質ごとの地の数で、複数の泉質がある地はそれぞれに数えます。収録が0件の泉質はチップを出していません。
   </p>
 </div>
@@ -146,7 +146,7 @@
   <h3>凡例（泉質とピンの色）</h3>
   <div class="legend" id="legend"></div>
   <p class="notes" style="margin-top:8px;">
-    泉質は源泉・施設ごとに異なります。ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（詳細に全泉質を表示）。<br>
+    泉質は源泉・施設ごとに異なります。ピンの色は代表泉質の1色で、その地の全ての泉質ではありません（詳細に全泉質を表示。泉質で絞り込み中は、選択中の泉質の色で表示します）。<br>
     データ: 自作キュレーション表（CC BY 4.0）。各温泉地の出典は詳細パネルに表示します。
   </p>
 </footer>
@@ -201,6 +201,13 @@ function counts() {
   return c;
 }
 function colorOf(q) { return COLORS[q] || COLORS["泉質未確認"]; }
+// 絞り込み中（全ての泉質がオンでない時）の表示色: その地が持つ「オンの泉質」のうち、泉質の定義順で最初のもの。
+// 全オンの時は代表泉質。詳細パネルでは常に本来の代表泉質を明示する（2027-01-03 本人決定【5】）
+function filtering() { return QUALITIES.some(q => !active.has(q)); }
+function displayQuality(d) {
+  if (!filtering()) return d.representative_quality;
+  return QUALITIES.find(q => active.has(q) && d.spring_qualities.includes(q)) || d.representative_quality;
+}
 function esc(s) {
   return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -292,17 +299,18 @@ function renderList() {
       const pr = d.properties;
       const v = visits[visitKey(pr)];
       const rq = pr.representative_quality;
+      const dq = displayQuality(pr);
       const n = pr.spring_qualities.length;
-      const sub = `${pr.municipality} ・ ${rq}${n > 1 ? ` ・ 他${n - 1}泉質` : ""}`;
-      return `<button class="lrow" data-idx="${DATA.indexOf(d)}" aria-label="${esc(pr.onsen_area)}（${esc(p)} ${esc(pr.municipality)}）、代表泉質は${esc(rq)}"><span class="dotcol"><span class="${dotClass(rq)}" style="background:${colorOf(rq)}"></span></span><span class="lmain"><span class="lname">${esc(pr.onsen_area)}</span><span class="lsub">${esc(sub)}</span></span>${v ? '<span class="lvisit">✓訪問済み</span>' : ""}<span class="lchev">›</span></button>`;
+      const sub = `${pr.municipality} ・ ${dq}${n > 1 ? ` ・ 他${n - 1}泉質` : ""}`;
+      return `<button class="lrow" data-idx="${DATA.indexOf(d)}" aria-label="${esc(pr.onsen_area)}（${esc(p)} ${esc(pr.municipality)}）、代表泉質は${esc(rq)}"><span class="dotcol"><span class="${dotClass(dq)}" style="background:${colorOf(dq)}"></span></span><span class="lmain"><span class="lname">${esc(pr.onsen_area)}</span><span class="lsub">${esc(sub)}</span></span>${v ? '<span class="lvisit">✓訪問済み</span>' : ""}<span class="lchev">›</span></button>`;
     }).join("");
     return `<div class="lpref" data-pref="${esc(p)}">${esc(p)}<span>${byPref.get(p).length}地</span></div>` + rows;
   }).join("");
   el.querySelectorAll("button[data-idx]").forEach(b => b.onclick = () =>
-    showPanel(DATA[Number(b.dataset.idx)]));
+    showPanel(DATA[Number(b.dataset.idx)], false, true));
   markSelectedRow();
 }
-function showPanel(f, editMode) {
+function showPanel(f, editMode, pan) {
   selected = f;
   const d = f.properties;
   const p = document.getElementById("panel");
@@ -358,6 +366,10 @@ function showPanel(f, editMode) {
     p.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   syncMap();
+  // 一覧から選んだ時は地図もその地点へ寄せる（2027-01-03 本人決定【4】(ii)）。ピンのクリックでは寄せない
+  if (pan && map) {
+    map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(map.getZoom(), 7.5), duration: 900 });
+  }
 }
 
 let map = null, markers = [];
@@ -368,9 +380,12 @@ function syncMap() {
     const d = f.properties;
     const el = document.createElement("div");
     const multi = d.spring_qualities.length > 1;
-    const outline = d.representative_quality === "泉質名なし" ? "#555" : "#fff";
-    el.style.cssText = `width:${selected===f?24:18}px;height:${selected===f?24:18}px;border-radius:50%;
-      background:${colorOf(d.representative_quality)};border:${selected===f?3:2}px solid ${outline};box-shadow:0 0 3px rgba(0,0,0,.5);cursor:pointer;`;
+    const dq = displayQuality(d);
+    const outline = dq === "泉質名なし" ? "#555" : "#fff";
+    const isSel = selected === f;
+    el.style.cssText = `width:${isSel?26:18}px;height:${isSel?26:18}px;border-radius:50%;
+      background:${colorOf(dq)};border:${isSel?3:2}px solid ${outline};cursor:pointer;
+      box-shadow:${isSel ? "0 0 0 3px #fff, 0 0 0 6px rgba(0,0,0,.65), 0 0 14px rgba(0,0,0,.5)" : "0 0 3px rgba(0,0,0,.5)"};${isSel ? "z-index:10;" : ""}`;
     if (multi) {
       const badge = document.createElement("span");
       badge.textContent = d.spring_qualities.length;
@@ -379,7 +394,7 @@ function syncMap() {
     }
     el.setAttribute("role", "button");
     el.setAttribute("aria-label", `${d.onsen_area}、代表泉質は${d.representative_quality}`);
-    el.title = `${d.onsen_area}（${d.representative_quality}）`;
+    el.title = `${d.onsen_area}（${dq}）`;
     const m = new mapboxgl.Marker({ element: el }).setLngLat(f.geometry.coordinates).addTo(map);
     el.addEventListener("click", () => showPanel(f));
     markers.push(m);
