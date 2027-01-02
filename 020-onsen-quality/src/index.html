@@ -277,7 +277,11 @@ function renderList() {
     : "";
   jumpEl.querySelectorAll("button").forEach(b => b.onclick = () => {
     const head = el.querySelector(`[data-pref="${regionFirst[b.dataset.region]}"]`);
-    if (head) el.scrollTop = Math.max(0, head.offsetTop - 6);
+    if (head) {
+      const firstRow = head.nextElementSibling;
+      const y = firstRow ? firstRow.offsetTop - head.offsetHeight : head.offsetTop;
+      el.scrollTop = Math.max(0, y - 2);
+    }
   });
   if (!vis.length) {
     el.innerHTML = `<p class="no-hit">該当する温泉地がありません。フィルタや検索を変えてください。</p>`;
